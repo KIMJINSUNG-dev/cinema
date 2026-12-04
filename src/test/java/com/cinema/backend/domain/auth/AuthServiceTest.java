@@ -7,6 +7,11 @@
  * -2026-11-11: 파일 생성 및 작성
  * -2026-11-24: 이메일 정규화(trim · 대소문자 통일) 적용에 따른 로그인 테스트 추가,
  *              activeMember()에 member.getEmail() stub 추가(토큰 발급 · Refresh Token 저장에 사용됨)
+ * -2026-12-04: 로그인 타이밍 공격 방어(더미 해시 비교) 검증 보강 [AI 초안]
+ *              - 없는 이메일 · 탈퇴 회원도 matches()가 정확히 1번 호출되는지 검증 추가
+ *              - 더미 해시와 우연히 일치(matches() true)해도 로그인되지 않는지 확인하는 테스트 추가
+ *              - 차단 상태에서는 matches() · recordFailure()가 전혀 호출되지 않는지 검증 추가
+ *              - 비밀번호 불일치 테스트에 matches() 1회 호출 검증 추가
  ***/
 package com.cinema.backend.domain.auth;
 
@@ -29,8 +34,11 @@ import java.util.Base64;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -108,7 +116,7 @@ class AuthServiceTest {
     }
 
     @Test
-    @DisplayName("로그인 - 시도 횟수 초과 시 TooManyRequestsException")
+    @DisplayName("로그인 - 시도 횟수 초과 시 TooManyRequestsException, 더미 해시 비교 · 실패 기록 미호출")
     void login_blocked_rejected() {
 
         when(rateLimitService.isBlocked(EMAIL)).thenReturn(true);
@@ -116,10 +124,15 @@ class AuthServiceTest {
         assertThatThrownBy(() -> authService.login(EMAIL, PASSWORD, DEVICE_ID))
                 .isInstanceOf(TooManyRequestsException.class)
                 .hasMessage("로그인 시도 횟수가 초과되었습니다.");
+
+        // 차단 상태에서는 회원 조회 이전에 걸러져야 하므로, 더미 해시 비교(matches())와
+        // 실패 기록(recordFailure())이 전혀 일어나지 않아야 한다
+        verify(passwordEncoder, never()).matches(any(), any());
+        verify(rateLimitService, never()).recordFailure(any());
     }
 
     @Test
-    @DisplayName("로그인 - 회원 없음은 UnauthorizedException, 비밀번호 불일치와 같은 메시지")
+    @DisplayName("로그인 - 회원 없음은 UnauthorizedException, 비밀번호 불일치와 같은 메시지, 더미 해시와 1번 비교 · 실패 기록")
     void login_member_not_found_rejected() {
 
         when(rateLimitService.isBlocked(EMAIL)).thenReturn(false);
@@ -128,10 +141,15 @@ class AuthServiceTest {
         assertThatThrownBy(() -> authService.login(EMAIL, PASSWORD, DEVICE_ID))
                 .isInstanceOf(UnauthorizedException.class)
                 .hasMessage(LOGIN_FAILED_MESSAGE);
+
+        // 타이밍 공격 방어: 회원이 없어도 더미 해시(단위 테스트에서는 @PostConstruct가 실행되지
+        // 않아 null)와 정확히 1번 비교해야 한다. 두 번째 인자는 isNull()로 검증(any()로 바꿔도 통과)
+        verify(passwordEncoder, times(1)).matches(eq(PASSWORD), isNull());
+        verify(rateLimitService).recordFailure(EMAIL);
     }
 
     @Test
-    @DisplayName("로그인 - 탈퇴 회원은 UnauthorizedException, 비밀번호 불일치와 같은 메시지")
+    @DisplayName("로그인 - 탈퇴 회원은 UnauthorizedException, 비밀번호 불일치와 같은 메시지, 더미 해시와 1번 비교 · 실패 기록")
     void login_withdrawn_member_rejected() {
 
         Member member = mock(Member.class);
@@ -143,6 +161,30 @@ class AuthServiceTest {
         assertThatThrownBy(() -> authService.login(EMAIL, PASSWORD, DEVICE_ID))
                 .isInstanceOf(UnauthorizedException.class)
                 .hasMessage(LOGIN_FAILED_MESSAGE);
+
+        // 타이밍 공격 방어: 탈퇴 회원도 실제 비밀번호가 아니라 더미 해시와 비교해야 한다
+        verify(passwordEncoder, times(1)).matches(eq(PASSWORD), isNull());
+        verify(rateLimitService).recordFailure(EMAIL);
+    }
+
+    @Test
+    @DisplayName("로그인 - 없는 이메일인데 더미 해시와 우연히 일치(matches() true)해도 UnauthorizedException, 성공 처리 없음")
+    void login_member_not_found_password_coincidentally_matches_dummy_hash_still_rejected() {
+
+        // 더미 해시는 단위 테스트에서 null이지만, matches()를 true로 스텁해
+        // "우연히 더미 해시와 일치하는 비밀번호를 입력한 경우"를 가정한다.
+        // 회원이 없는데도 matches()가 true를 반환한다는 이유만으로 로그인되면 안 된다(isActiveMember 조건 방어).
+        when(rateLimitService.isBlocked(EMAIL)).thenReturn(false);
+        when(memberRepository.findByEmail(EMAIL)).thenReturn(null);
+        when(passwordEncoder.matches(any(), any())).thenReturn(true);
+
+        assertThatThrownBy(() -> authService.login(EMAIL, PASSWORD, DEVICE_ID))
+                .isInstanceOf(UnauthorizedException.class)
+                .hasMessage(LOGIN_FAILED_MESSAGE);
+
+        verify(rateLimitService).recordFailure(EMAIL);
+        verify(rateLimitService, never()).clearFailures(any());
+        verify(refreshTokenService, never()).save(any(), any(), any());
     }
 
     @Test
@@ -159,6 +201,7 @@ class AuthServiceTest {
                 .isInstanceOf(UnauthorizedException.class)
                 .hasMessage(LOGIN_FAILED_MESSAGE);
 
+        verify(passwordEncoder, times(1)).matches(PASSWORD, member.getPassword());
         verify(rateLimitService).recordFailure(EMAIL);
     }
 
@@ -251,6 +294,7 @@ class AuthServiceTest {
                 .isInstanceOf(UnauthorizedException.class)
                 .hasMessage(LOGIN_FAILED_MESSAGE);
 
+        verify(passwordEncoder, times(1)).matches(PASSWORD, member.getPassword());
         verify(rateLimitService).recordFailure(EMAIL);
     }
 
