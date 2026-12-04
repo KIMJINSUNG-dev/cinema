@@ -4,6 +4,10 @@
  * -2026-09-11: 파일 생성 및 작성
  * -2026-11-09: 예외 처리 방식을 TooManyRequestsException / UnauthorizedException 기반으로 변경
  * -2026-11-24: login() 메서드의 이메일 부분 중 필요한 부분에 이메일 정규화 메서드 적용
+ * -2026-12-04: 이메일 없음, 탈퇴한 회원의 경우와 비밀번호 불일치 사이에 존재하는 시간차를 이용한
+ *              로그인 타이밍 공격 방어(이메일 없음, 탈퇴한 회원의 경우 더미 해시 비교 추가) 및
+ *              이메일 없음, 탈퇴한 회원의 경우 비밀번호 불일치와 동일하도록
+ *              로그인 실패 횟수를 기록하도록 추가 작업
  ***/
 package com.cinema.backend.domain.auth;
 
@@ -16,6 +20,7 @@ import com.cinema.backend.global.security.JwtProvider;
 import com.cinema.backend.global.security.RateLimitService;
 import com.cinema.backend.global.security.RefreshTokenService;
 import com.cinema.backend.global.security.TokenStatus;
+import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -37,6 +42,15 @@ public class AuthService {
 
     private static final String TOKEN_REISSUE_FAILED_MESSAGE = "토큰 재발급에 실패했습니다.";
 
+    private String dummyPasswordHash;
+
+    @PostConstruct
+    private void initDummyPasswordHash() {
+
+        log.info("더미 해시 준비...");
+        this.dummyPasswordHash = passwordEncoder.encode("옆집아주머니특기는칠레산트랜스포머가격흥정하기");
+    }
+
     @Transactional
     public LoginResponse login(String email, String password, String deviceId) {
 
@@ -48,12 +62,12 @@ public class AuthService {
 
         Member member = memberRepository.findByEmail(normalizedEmail);
 
-        if (member == null || member.getIsWithdrawn()) {
+        boolean isActiveMember = member != null && !member.getIsWithdrawn();
 
-            throw new UnauthorizedException("아이디 또는 비밀번호가 맞지 않습니다.");
-        }
+        String targetPassword = isActiveMember ? member.getPassword() : dummyPasswordHash;
+        boolean passwordMatches = passwordEncoder.matches(password, targetPassword);
 
-        if (!passwordEncoder.matches(password, member.getPassword())) {
+        if (!isActiveMember || !passwordMatches) {
 
             rateLimitService.recordFailure(normalizedEmail);
             throw new UnauthorizedException("아이디 또는 비밀번호가 맞지 않습니다.");
