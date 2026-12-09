@@ -15,6 +15,7 @@
  *              내부 메시지가 외부에 노출되지 않도록 작업, 개발자는 확인할 수 있도록 log.warn() 코드 추가
  * -2026-11-02: PropertyReferenceException 핸들러 추가
  * -2026-11-09: UnauthorizedException, TooManyRequestsException, MissingRequestCookieException 핸들러 추가
+ * -2026-12-09: MethodArgumentNotValidException 핸들러 추가
  ***/
 package com.cinema.backend.global.exception;
 
@@ -25,6 +26,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingRequestCookieException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -57,6 +59,18 @@ public class GlobalExceptionHandler {
     public ResponseEntity<String> handleTooManyRequestsException(TooManyRequestsException e) {
 
         return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).body(e.getMessage());
+    }
+
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    public ResponseEntity<String> handleMethodArgumentNotValidException(MethodArgumentNotValidException e) {
+
+        String errorMsg =
+                e.getBindingResult().getFieldErrors().isEmpty()
+                        ? "입력값이 올바르지 않습니다."
+                        : e.getBindingResult().getFieldErrors().get(0).getDefaultMessage();
+
+        log.warn("입력 규칙 위반: {}", errorMsg);
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(errorMsg);
     }
 
     @ExceptionHandler(MissingRequestCookieException.class)

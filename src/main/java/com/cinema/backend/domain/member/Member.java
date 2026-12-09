@@ -8,6 +8,7 @@
  * -2026-10-25: 사용자 등급 체계에 대한 의사 결정에 따른 등급별 권한에 대한 주석 내용 보완
  * -2026-11-24: 이메일 정규화 static 메서드 추가 및 updateEmail()에 적용
  *              updateNickname() 메서드의 nickname 값에 trim() 적용
+ * -2026-12-09: updateNickname() 메서드에 닉네임 규칙 검증 추가
  ***/
 package com.cinema.backend.domain.member;
 
@@ -24,6 +25,9 @@ import java.util.Locale;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Getter
 public class Member extends BaseEntity {
+
+    private static final int MIN_NICKNAME_LENGTH = 2;
+    private static final int MAX_NICKNAME_LENGTH = 20;
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -88,7 +92,25 @@ public class Member extends BaseEntity {
 
             throw new IllegalArgumentException("닉네임은 비워둘 수 없습니다.");
         }
-        this.nickname = nickname.trim();
+
+        String trimmedNickname = nickname.trim();
+
+        if (
+                trimmedNickname.length() < MIN_NICKNAME_LENGTH ||
+                trimmedNickname.length() > MAX_NICKNAME_LENGTH
+        ) {
+
+            throw new IllegalArgumentException(
+
+                    String.format(
+                            "닉네임은 %d ~ %d자로 입력해 주세요.",
+                            MIN_NICKNAME_LENGTH,
+                            MAX_NICKNAME_LENGTH
+                    )
+            );
+        }
+
+        this.nickname = trimmedNickname;
     }
 
     public void updateRole(String role) {

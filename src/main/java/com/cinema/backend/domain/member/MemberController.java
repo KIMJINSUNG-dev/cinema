@@ -5,10 +5,13 @@
  * -2026-09-14: 자신의 회원정보 조회를 위한 getMyInfo() 메서드 작성
  * -2026-09-15: updateNickname(), updateIsWithdrawn() 메서드에
  *              요청 주체와 update 대상이 일치하는지 검증 추가
+ * -2026-12-09: 회원가입 시 입력값 검증을 위해 createMember() 메서드 파라미터 request에
+ *              @Valid 어노테이션 추가
  ***/
 package com.cinema.backend.domain.member;
 
 import com.cinema.backend.domain.member.dto.*;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -28,7 +31,9 @@ public class MemberController {
 
     @PostMapping
     public ResponseEntity<MemberResponse> createMember(
-            @RequestBody MemberCreateRequest request
+            @Valid
+            @RequestBody
+            MemberCreateRequest request
     ) {
 
         MemberResponse response = memberService.createMember(
