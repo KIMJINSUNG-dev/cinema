@@ -3,6 +3,7 @@
  * [AI 초안] 회원 이메일 · 닉네임 정규화(D-57 예정) 테스트 작성
  * 작성이력
  * -2026-11-24: 파일 생성 및 작성
+ * -2026-12-09: updateNickname() 길이 규칙(D-60) 경계값 테스트 추가 [AI 초안]
  ***/
 package com.cinema.backend.domain.member;
 
@@ -13,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import java.util.Locale;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class MemberTest {
 
@@ -70,5 +72,73 @@ class MemberTest {
         member.updateEmail(" A@B.Com ");
 
         assertThat(member.getEmail()).isEqualTo("a@b.com");
+    }
+
+    @Test
+    @DisplayName("updateNickname - 2자(최소 길이)면 통과")
+    void updateNickname_minLength2_valid() {
+
+        Member member = new Member();
+
+        member.updateNickname("ab");
+
+        assertThat(member.getNickname()).isEqualTo("ab");
+    }
+
+    @Test
+    @DisplayName("updateNickname - 20자(최대 길이)면 통과")
+    void updateNickname_maxLength20_valid() {
+
+        Member member = new Member();
+        String nickname = "a".repeat(20);
+
+        member.updateNickname(nickname);
+
+        assertThat(member.getNickname()).isEqualTo(nickname);
+    }
+
+    @Test
+    @DisplayName("updateNickname - 1자면 길이 위반으로 실패")
+    void updateNickname_length1_throwsException() {
+
+        Member member = new Member();
+
+        assertThatThrownBy(() -> member.updateNickname("a"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("닉네임은 2 ~ 20자로 입력해 주세요.");
+    }
+
+    @Test
+    @DisplayName("updateNickname - 21자면 길이 위반으로 실패")
+    void updateNickname_length21_throwsException() {
+
+        Member member = new Member();
+        String nickname = "a".repeat(21);
+
+        assertThatThrownBy(() -> member.updateNickname(nickname))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("닉네임은 2 ~ 20자로 입력해 주세요.");
+    }
+
+    @Test
+    @DisplayName("updateNickname - 공백 제거 후 2자가 되면 trim된 값으로 저장")
+    void updateNickname_trimmedResultAtMinLength_savesTrimmed() {
+
+        Member member = new Member();
+
+        member.updateNickname(" ab ");
+
+        assertThat(member.getNickname()).isEqualTo("ab");
+    }
+
+    @Test
+    @DisplayName("updateNickname - 공백 제거 후 1자가 되면 길이 위반으로 실패")
+    void updateNickname_trimmedResultBelowMinLength_throwsException() {
+
+        Member member = new Member();
+
+        assertThatThrownBy(() -> member.updateNickname(" a "))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("닉네임은 2 ~ 20자로 입력해 주세요.");
     }
 }
