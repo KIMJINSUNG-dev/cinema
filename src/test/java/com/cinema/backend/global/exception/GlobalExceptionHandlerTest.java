@@ -7,6 +7,7 @@
  *              handlePropertyReferenceExceptionTest 추가
  * -2026-11-11: UnauthorizedException, TooManyRequestsException, MissingRequestCookieException
  *              핸들러(D-53) 테스트 추가
+ * -2026-12-10: MailException 핸들러(D-61) 테스트 추가 [AI 초안]
  ***/
 package com.cinema.backend.global.exception;
 
@@ -20,6 +21,7 @@ import org.springframework.data.core.PropertyReferenceException;
 import org.springframework.data.core.TypeInformation;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.mail.MailSendException;
 import org.springframework.web.bind.MissingRequestCookieException;
 
 import java.lang.reflect.Method;
@@ -81,6 +83,21 @@ public class GlobalExceptionHandlerTest {
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
         assertThat(response.getBody()).isEqualTo(message);
+    }
+
+    @Test
+    @DisplayName("MailException은 503 및 고정 메시지 반환, 내부 예외 메시지는 노출하지 않음")
+    public void handleMailExceptionTest() {
+
+        String internalMessage = "메일 서버 연결 실패";
+
+        ResponseEntity<String> response =
+                globalExceptionHandler.handleMailException(new MailSendException(internalMessage));
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+        assertThat(response.getBody())
+                .isEqualTo("메일을 보내지 못했습니다. 잠시 후 다시 시도해 주세요.")
+                .doesNotContain(internalMessage);
     }
 
     @Test
