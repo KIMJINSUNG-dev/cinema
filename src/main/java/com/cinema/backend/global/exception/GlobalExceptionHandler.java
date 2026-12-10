@@ -16,6 +16,7 @@
  * -2026-11-02: PropertyReferenceException 핸들러 추가
  * -2026-11-09: UnauthorizedException, TooManyRequestsException, MissingRequestCookieException 핸들러 추가
  * -2026-12-09: MethodArgumentNotValidException 핸들러 추가
+ * -2026-12-10: MailException 핸들러 추가
  ***/
 package com.cinema.backend.global.exception;
 
@@ -25,6 +26,7 @@ import org.springframework.data.core.PropertyReferenceException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.mail.MailException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingRequestCookieException;
@@ -71,6 +73,13 @@ public class GlobalExceptionHandler {
 
         log.warn("입력 규칙 위반: {}", errorMsg);
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(errorMsg);
+    }
+
+    @ExceptionHandler(MailException.class)
+    public ResponseEntity<String> handleMailException(MailException e) {
+
+        log.warn("이메일 전송 오류", e);
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body("메일을 보내지 못했습니다. 잠시 후 다시 시도해 주세요.");
     }
 
     @ExceptionHandler(MissingRequestCookieException.class)

@@ -25,6 +25,7 @@ dependencies {
 	implementation 'io.jsonwebtoken:jjwt-api:0.12.6'
 	implementation 'org.springframework.boot:spring-boot-starter-data-redis'
 	implementation 'io.github.openfeign.querydsl:querydsl-jpa:7.5'
+	implementation 'org.springframework.boot:spring-boot-starter-mail'
 	annotationProcessor 'io.github.openfeign.querydsl:querydsl-apt:7.5:jpa'
 	compileOnly 'org.projectlombok:lombok'
 	runtimeOnly 'com.mysql:mysql-connector-j'
