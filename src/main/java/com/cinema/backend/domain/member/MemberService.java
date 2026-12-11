@@ -5,11 +5,14 @@
  * -2026-09-15: updateNickname(), updateIsWithdrawn() 메서드에
  *              요청 주체와 update 대상이 일치하는지 검증 추가
  * -2026-11-24: 이메일 정규화 메서드 적용, 닉네임 중복검사 메서드 추가 및 적용
+ * -2026-12-11: 회원가입 메서드 signUp() 추가 및
+ *              기존의 createMember() 메서드와 signUp() 메서드로 회원 생성 로직과 회원가입 로직을 분리
  ***/
 package com.cinema.backend.domain.member;
 
 import com.cinema.backend.domain.member.dto.MemberResponse;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.AccessDeniedException;
@@ -25,6 +28,7 @@ public class MemberService {
 
     private final MemberRepository memberRepository;
     private final PasswordEncoder passwordEncoder;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Transactional
     public MemberResponse createMember(
@@ -53,6 +57,15 @@ public class MemberService {
         memberRepository.save(member);
 
         return new MemberResponse(member);
+    }
+
+    // 가입 API 전용(이벤트 발행). 시스템 계정 · 테스트 준비 코드는 createMember()를 직접 불러 메일이 나가지 않음
+    @Transactional
+    public MemberResponse signUp(String email, String password, String nickname) {
+
+        MemberResponse response = createMember(email, password, nickname);
+        eventPublisher.publishEvent(new MemberSignedUpEvent(response.getEmail()));
+        return response;
     }
 
     @Transactional(readOnly = true)

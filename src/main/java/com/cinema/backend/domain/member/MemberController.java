@@ -7,6 +7,8 @@
  *              요청 주체와 update 대상이 일치하는지 검증 추가
  * -2026-12-09: 회원가입 시 입력값 검증을 위해 createMember() 메서드 파라미터 request에
  *              @Valid 어노테이션 추가
+ * -2026-12-11: createMember() 메서드를 MemberService.createMember()에서
+ *              MemberService.signUp() 기반으로 변경
  ***/
 package com.cinema.backend.domain.member;
 
@@ -36,7 +38,7 @@ public class MemberController {
             MemberCreateRequest request
     ) {
 
-        MemberResponse response = memberService.createMember(
+        MemberResponse response = memberService.signUp(
                 request.getEmail(),
                 request.getPassword(),
                 request.getNickname()
