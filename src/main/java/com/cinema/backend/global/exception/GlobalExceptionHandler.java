@@ -17,6 +17,7 @@
  * -2026-11-09: UnauthorizedException, TooManyRequestsException, MissingRequestCookieException 핸들러 추가
  * -2026-12-09: MethodArgumentNotValidException 핸들러 추가
  * -2026-12-10: MailException 핸들러 추가
+ * -2026-12-15: ForbiddenException 핸들러 추가
  ***/
 package com.cinema.backend.global.exception;
 
@@ -128,6 +129,12 @@ public class GlobalExceptionHandler {
     public ResponseEntity<String> handleAccessDeniedException(AccessDeniedException e) {
 
         return ResponseEntity.status(HttpStatus.FORBIDDEN).body("권한이 없습니다.");
+    }
+
+    @ExceptionHandler(ForbiddenException.class)
+    public ResponseEntity<String> handleForbiddenException(ForbiddenException e) {
+
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(e.getMessage());
     }
 
     @ExceptionHandler(Exception.class)

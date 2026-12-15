@@ -19,6 +19,8 @@
  *              세 진입 메서드가 Reservation 생성 방식(online/boxOffice)만 다르게 넘겨 공통으로 사용
  *              private 메서드(findActiveMemberById(), findActiveStaff()) 추가
  *              createOnlineReservation()의 회원 조회 · 검증 로직을 기존 findActiveMember()로 대체(중복 제거)
+ * -2026-12-15: 이메일 인증 여부 검사 메서드 validateEmailVerified() 추가 및
+ *              createOnlineReservation(), cancelMyReservation() 메서드에 반영
  ***/
 package com.cinema.backend.domain.reservation;
 
@@ -30,6 +32,7 @@ import com.cinema.backend.domain.screen.SeatRepository;
 import com.cinema.backend.domain.showtime.Showtime;
 import com.cinema.backend.domain.showtime.ShowtimeRepository;
 import com.cinema.backend.global.exception.ConflictException;
+import com.cinema.backend.global.exception.ForbiddenException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
@@ -79,6 +82,7 @@ public class ReservationService {
     ) {
 
         Member member = findActiveMember(email);
+        validateEmailVerified(member, "이메일 인증 후 예매할 수 있습니다.");
 
         return createReservation(showtimeId, seatIds, showtime -> Reservation.online(member, showtime));
     }
@@ -236,6 +240,7 @@ public class ReservationService {
     public ReservationResponse cancelMyReservation(String email, Long id) {
 
         Member member = findActiveMember(email);
+        validateEmailVerified(member, "이메일 인증 후 취소할 수 있습니다.");
         Reservation reservation = findReservationEntity(id);
         validateOwnership(reservation, member);
         validateCancelDeadline(reservation);
@@ -295,6 +300,15 @@ public class ReservationService {
             throw new IllegalArgumentException("탈퇴한 회원정보입니다.");
         }
         return member;
+    }
+
+    // 이메일 인증 검사 (온라인 예매 · 본인 취소 전용(D-61), 조회와 매표소 처리는 검사하지 않음)
+    private void validateEmailVerified(Member member, String message) {
+
+        if (!Boolean.TRUE.equals(member.getEmailVerified())) {
+
+            throw new ForbiddenException(message);
+        }
     }
 
     // 회원 존재 · 탈퇴 검사 (findActiveMember()와 같은 메시지, id 기준. 대리 예약 대상 회원 확인에 사용)
