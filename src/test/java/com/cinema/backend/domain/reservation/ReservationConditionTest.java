@@ -6,10 +6,14 @@
  *              상영 일정 id null 검사 거부 시나리오 추가
  * -2026-10-30: 성공 테스트에 ReservationResponse 응답 검증(상태 · 경로 · 상영 정보 · 좌석 목록 · 총액) 추가
  * -2026-10-31: 성공 테스트에 reservedAt(예매 일시) 채워짐 확인 1줄 추가 (예매 내역 조회 · 취소 API)
+ * -2026-12-15: 온라인 예매에 이메일 인증 여부 검사(D-61 보완)가 추가됨에 따라,
+ *              createOnlineReservation()을 호출하는 회원(memberEmail · otherEmail)을 생성 직후 인증 완료로 변경 [AI 초안]
  ***/
 package com.cinema.backend.domain.reservation;
 
 import com.cinema.backend.TestcontainersConfiguration;
+import com.cinema.backend.domain.member.Member;
+import com.cinema.backend.domain.member.MemberRepository;
 import com.cinema.backend.domain.member.MemberService;
 import com.cinema.backend.domain.movie.MovieService;
 import com.cinema.backend.domain.reservation.dto.ReservationResponse;
@@ -50,6 +54,7 @@ class ReservationConditionTest {
     @Autowired private SeatService seatService;
     @Autowired private ShowtimeService showtimeService;
     @Autowired private MemberService memberService;
+    @Autowired private MemberRepository memberRepository;
     @Autowired private EntityManager entityManager;
 
     @Value("${cinema.reservation.max-reservation-seat-count}")
@@ -87,6 +92,7 @@ class ReservationConditionTest {
 
         memberEmail = "condition@test.com";
         memberService.createMember(memberEmail, "password1234", "조건검사회원");
+        verifyEmail(memberEmail);
     }
 
     @Test
@@ -269,6 +275,7 @@ class ReservationConditionTest {
 
         String otherEmail = "other@test.com";
         memberService.createMember(otherEmail, "password1234", "다른회원");
+        verifyEmail(otherEmail);
         reservationService.createOnlineReservation(otherEmail, showtimeId, List.of(seatA1Id));
 
         assertThatThrownBy(() -> reservationService.createOnlineReservation(
@@ -283,6 +290,14 @@ class ReservationConditionTest {
         Long id = screenService.createScreen(name).getId();
         screenService.updateScreen(id, name, "ACTIVE");
         return id;
+    }
+
+    // 생성 직후 이메일 인증 완료 상태로 변경 (createOnlineReservation()의 이메일 인증 검사, D-61 보완)
+    private void verifyEmail(String email) {
+
+        Member member = memberRepository.findByEmail(email);
+        member.updateEmailVerified(true);
+        memberRepository.save(member);
     }
 
     // 2099년 기준 시각 (엔티티가 과거 시각을 거부하므로 먼 미래 날짜 사용, day로 일정 간 겹침을 피함)

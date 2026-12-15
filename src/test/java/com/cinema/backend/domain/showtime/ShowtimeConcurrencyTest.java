@@ -2,10 +2,13 @@
  * 상영 일정 등록 경합과 상영 일정 변경 제한(D-44)의 동시성 테스트를 담당하는 클래스
  * 작성이력
  * -2026-11-01: 파일 생성 및 작성 (ReservationConcurrencyTest.java 구조 참고)
+ * -2026-12-15: 온라인 예매에 이메일 인증 여부 검사(D-61 보완)가 추가됨에 따라, 9번 시나리오에서 쓰는
+ *              회원을 생성 직후 인증 완료로 변경. save()로 커밋까지 반영함(ReservationConcurrencyTest와 같은 이유) [AI 초안]
  ***/
 package com.cinema.backend.domain.showtime;
 
 import com.cinema.backend.TestcontainersConfiguration;
+import com.cinema.backend.domain.member.Member;
 import com.cinema.backend.domain.member.MemberRepository;
 import com.cinema.backend.domain.member.MemberService;
 import com.cinema.backend.domain.movie.MovieRepository;
@@ -73,6 +76,15 @@ class ShowtimeConcurrencyTest {
         screenRepository.deleteAllInBatch();
         movieRepository.deleteAllInBatch();
         memberRepository.deleteAllByIdInBatch(memberIds);
+    }
+
+    // 생성 직후 이메일 인증 완료 상태로 변경 (createOnlineReservation()의 이메일 인증 검사, D-61 보완)
+    // save()로 커밋까지 반영해야, 예약 스레드가 자신의 트랜잭션에서 조회할 때도 인증된 상태로 보인다.
+    private void verifyEmail(String email) {
+
+        Member member = memberRepository.findByEmail(email);
+        member.updateEmailVerified(true);
+        memberRepository.save(member);
     }
 
     @Test
@@ -149,6 +161,7 @@ class ShowtimeConcurrencyTest {
 
         String email = "showtime-concurrency@test.com";
         memberIds.add(memberService.createMember(email, "password1234", "변경제한동시성회원").getId());
+        verifyEmail(email);
 
         ExecutorService executor = Executors.newFixedThreadPool(2);
         CountDownLatch ready = new CountDownLatch(2);

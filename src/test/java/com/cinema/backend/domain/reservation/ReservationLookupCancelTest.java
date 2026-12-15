@@ -3,6 +3,9 @@
  * 작성이력
  * -2026-10-31: 파일 생성 및 작성 (ReservationConditionTest.java 구조 참고)
  * -2026-10-31: 직원 목록 조회: 존재하지 않는 회원 id 거부(400) 시나리오 추가
+ * -2026-12-15: 온라인 예매 · 본인 취소에 이메일 인증 여부 검사(D-61 보완)가 추가됨에 따라,
+ *              이 파일의 모든 회원(ownerEmail · otherEmail)을 생성 직후 인증 완료로 변경 [AI 초안]
+ *              (이 파일에서는 두 회원 모두 온라인 예매 · 본인 취소에만 쓰이므로 setUp()에서 일괄 처리)
  *
  * 1번(최신순 정렬) 테스트: 같은 트랜잭션 안에서 연속으로 예약을 생성하면 예매 일시(createdAt)가
  * 같은 값으로 저장될 수 있어(D-37 규칙 3이 과거 시각 검증에 2099년을 쓰는 것과 같은 이유로,
@@ -19,6 +22,8 @@
 package com.cinema.backend.domain.reservation;
 
 import com.cinema.backend.TestcontainersConfiguration;
+import com.cinema.backend.domain.member.Member;
+import com.cinema.backend.domain.member.MemberRepository;
 import com.cinema.backend.domain.member.MemberService;
 import com.cinema.backend.domain.movie.MovieService;
 import com.cinema.backend.domain.reservation.dto.ReservationResponse;
@@ -60,6 +65,7 @@ class ReservationLookupCancelTest {
     @Autowired private SeatService seatService;
     @Autowired private ShowtimeService showtimeService;
     @Autowired private MemberService memberService;
+    @Autowired private MemberRepository memberRepository;
     @Autowired private EntityManager entityManager;
 
     private Long movieId;
@@ -85,9 +91,11 @@ class ReservationLookupCancelTest {
 
         ownerEmail = "lookup-owner@test.com";
         ownerMemberId = memberService.createMember(ownerEmail, "password1234", "조회취소본인").getId();
+        verifyEmail(ownerEmail);
 
         otherEmail = "lookup-other@test.com";
         memberService.createMember(otherEmail, "password1234", "조회취소타인");
+        verifyEmail(otherEmail);
     }
 
     @Test
@@ -316,6 +324,14 @@ class ReservationLookupCancelTest {
         Long id = screenService.createScreen(name).getId();
         screenService.updateScreen(id, name, "ACTIVE");
         return id;
+    }
+
+    // 생성 직후 이메일 인증 완료 상태로 변경 (createOnlineReservation() · cancelMyReservation()의 이메일 인증 검사, D-61 보완)
+    private void verifyEmail(String email) {
+
+        Member member = memberRepository.findByEmail(email);
+        member.updateEmailVerified(true);
+        memberRepository.save(member);
     }
 
     private Long createSeat(String row, int column) {

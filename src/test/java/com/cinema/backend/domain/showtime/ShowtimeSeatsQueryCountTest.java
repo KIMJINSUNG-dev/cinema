@@ -6,10 +6,14 @@
  * D-55 설계대로 findShowtimeSeats()는 좌석 수와 무관하게 SQL 3건(상영 일정 + 영화 · 상영관 조회,
  * 좌석 + 등급 조회, 예약된 좌석 id 조회)만 실행되어야 한다. 이 테스트는 그 결과를 고정해
  * 이후 변경으로 N+1이 생기지 않도록 막는다.
+ * -2026-12-15: 온라인 예매에 이메일 인증 여부 검사(D-61 보완)가 추가됨에 따라, 예약에 쓰는 두 회원을
+ *              생성 직후 인증 완료로 변경(측정 전 준비 단계에서 처리해 기대 쿼리 수는 그대로임) [AI 초안]
  ***/
 package com.cinema.backend.domain.showtime;
 
 import com.cinema.backend.TestcontainersConfiguration;
+import com.cinema.backend.domain.member.Member;
+import com.cinema.backend.domain.member.MemberRepository;
 import com.cinema.backend.domain.member.MemberService;
 import com.cinema.backend.domain.movie.MovieService;
 import com.cinema.backend.domain.reservation.ReservationService;
@@ -58,6 +62,9 @@ class ShowtimeSeatsQueryCountTest {
     private MemberService memberService;
 
     @Autowired
+    private MemberRepository memberRepository;
+
+    @Autowired
     private ReservationService reservationService;
 
     @Autowired
@@ -81,6 +88,8 @@ class ShowtimeSeatsQueryCountTest {
 
         memberService.createMember("ssq1-a@test.com", "password1234", "SSQ1회원A");
         memberService.createMember("ssq1-b@test.com", "password1234", "SSQ1회원B");
+        verifyEmail("ssq1-a@test.com");
+        verifyEmail("ssq1-b@test.com");
 
         // 활성 예약 좌석(A1)과 취소된 예약 좌석(A2)을 함께 둔다.
         reservationService.createOnlineReservation("ssq1-a@test.com", showtimeId, List.of(seatA1Id));
@@ -142,5 +151,13 @@ class ShowtimeSeatsQueryCountTest {
     private Long createSeat(Long screenId, Long gradeId, String row, int column) {
 
         return seatService.createSeat(screenId, gradeId, row, column, null).getId();
+    }
+
+    // 생성 직후 이메일 인증 완료 상태로 변경 (createOnlineReservation() · cancelMyReservation()의 이메일 인증 검사, D-61 보완)
+    private void verifyEmail(String email) {
+
+        Member member = memberRepository.findByEmail(email);
+        member.updateEmailVerified(true);
+        memberRepository.save(member);
     }
 }

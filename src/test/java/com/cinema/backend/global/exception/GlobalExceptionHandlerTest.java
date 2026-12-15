@@ -8,6 +8,7 @@
  * -2026-11-11: UnauthorizedException, TooManyRequestsException, MissingRequestCookieException
  *              핸들러(D-53) 테스트 추가
  * -2026-12-10: MailException 핸들러(D-61) 테스트 추가 [AI 초안]
+ * -2026-12-15: ForbiddenException 핸들러(D-61 보완) 테스트 추가 [AI 초안]
  ***/
 package com.cinema.backend.global.exception;
 
@@ -110,6 +111,19 @@ public class GlobalExceptionHandlerTest {
                 globalExceptionHandler.handleTooManyRequestsException(new TooManyRequestsException(message));
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+        assertThat(response.getBody()).isEqualTo(message);
+    }
+
+    @Test
+    @DisplayName("ForbiddenException은 403 및 예외 메시지 그대로 반환")
+    public void handleForbiddenExceptionTest() {
+
+        String message = "이메일 인증 후 예매할 수 있습니다.";
+
+        ResponseEntity<String> response =
+                globalExceptionHandler.handleForbiddenException(new ForbiddenException(message));
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
         assertThat(response.getBody()).isEqualTo(message);
     }
 

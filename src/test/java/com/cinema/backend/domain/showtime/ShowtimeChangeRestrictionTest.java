@@ -2,10 +2,14 @@
  * 상영 일정 변경 제한(활성 예약이 있는 경우 시간 변경 · 비활성화 거부, D-44) 통합 테스트를 담당하는 클래스
  * 작성이력
  * -2026-11-01: 파일 생성 및 작성 (ShowtimeOverlapTest.java · ReservationConditionTest.java 구조 참고)
+ * -2026-12-15: 온라인 예매에 이메일 인증 여부 검사(D-61 보완)가 추가됨에 따라, memberEmail을 생성 직후
+ *              인증 완료로 변경. staffEmail은 현장 판매(매표소)에만 쓰이므로 변경하지 않음 [AI 초안]
  ***/
 package com.cinema.backend.domain.showtime;
 
 import com.cinema.backend.TestcontainersConfiguration;
+import com.cinema.backend.domain.member.Member;
+import com.cinema.backend.domain.member.MemberRepository;
 import com.cinema.backend.domain.member.MemberService;
 import com.cinema.backend.domain.movie.MovieService;
 import com.cinema.backend.domain.reservation.ReservationService;
@@ -41,6 +45,7 @@ class ShowtimeChangeRestrictionTest {
     @Autowired private SeatGradeService seatGradeService;
     @Autowired private SeatService seatService;
     @Autowired private MemberService memberService;
+    @Autowired private MemberRepository memberRepository;
 
     private Long movieId;
     private Long screenId;
@@ -69,6 +74,7 @@ class ShowtimeChangeRestrictionTest {
 
         memberEmail = "restriction@test.com";
         memberService.createMember(memberEmail, "password1234", "변경제한회원");
+        verifyEmail(memberEmail);
 
         // 현장 판매 시나리오(3번)에서 쓰는 직원 계정 (ReservationBoxOfficeTest와 같은 준비 방식)
         staffEmail = "restriction-staff@test.com";
@@ -180,6 +186,14 @@ class ShowtimeChangeRestrictionTest {
         Long id = screenService.createScreen(name).getId();
         screenService.updateScreen(id, name, "ACTIVE");
         return id;
+    }
+
+    // 생성 직후 이메일 인증 완료 상태로 변경 (createOnlineReservation() · cancelMyReservation()의 이메일 인증 검사, D-61 보완)
+    private void verifyEmail(String email) {
+
+        Member member = memberRepository.findByEmail(email);
+        member.updateEmailVerified(true);
+        memberRepository.save(member);
     }
 
     // 2099년 기준 시각 (엔티티가 과거 시각을 거부하므로 먼 미래 날짜 사용, day로 일정 간 겹침을 피함)

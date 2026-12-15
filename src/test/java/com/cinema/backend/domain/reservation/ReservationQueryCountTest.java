@@ -13,10 +13,14 @@
  * ② hibernate.default_batch_fetch_size=100으로 예약 좌석 · 좌석을 IN 조건으로 묶어 일괄
  * 로딩하도록 개선해 예약 좌석 · 좌석 지연 로딩(10 + 8 = 18건)이 각 1건으로 줄어 최종 4건이
  * 됐다. 이 테스트는 그 개선 결과를 고정해 N+1이 다시 생기지 않도록 막는다.
+ * -2026-12-15: 온라인 예매에 이메일 인증 여부 검사(D-61 보완)가 추가됨에 따라, ownerEmail을 생성 직후
+ *              인증 완료로 변경(측정 전 준비 단계에서 처리해 기대 쿼리 수는 그대로임) [AI 초안]
  ***/
 package com.cinema.backend.domain.reservation;
 
 import com.cinema.backend.TestcontainersConfiguration;
+import com.cinema.backend.domain.member.Member;
+import com.cinema.backend.domain.member.MemberRepository;
 import com.cinema.backend.domain.member.MemberService;
 import com.cinema.backend.domain.movie.MovieService;
 import com.cinema.backend.domain.reservation.dto.ReservationResponse;
@@ -55,6 +59,7 @@ class ReservationQueryCountTest {
     @Autowired private SeatService seatService;
     @Autowired private ShowtimeService showtimeService;
     @Autowired private MemberService memberService;
+    @Autowired private MemberRepository memberRepository;
     @Autowired private EntityManager entityManager;
 
     private String ownerEmail;
@@ -99,6 +104,7 @@ class ReservationQueryCountTest {
 
         ownerEmail = "qc-owner@test.com";
         ownerMemberId = memberService.createMember(ownerEmail, "password1234", "쿼리수본인").getId();
+        verifyEmail(ownerEmail);
 
         createReservationsForShowtime(showtime1Id, screen1SeatIds);
         createReservationsForShowtime(showtime2Id, screen1SeatIds);
@@ -158,6 +164,14 @@ class ReservationQueryCountTest {
                 });
 
         assertThat(statistics.getPrepareStatementCount()).isEqualTo(4);
+    }
+
+    // 생성 직후 이메일 인증 완료 상태로 변경 (createOnlineReservation()의 이메일 인증 검사, D-61 보완)
+    private void verifyEmail(String email) {
+
+        Member member = memberRepository.findByEmail(email);
+        member.updateEmailVerified(true);
+        memberRepository.save(member);
     }
 
     // 한 상영 일정에 좌석 2석씩 예약 2건 생성 (좌석 목록의 앞 2개 · 뒤 2개로 분리해 같은 상영 일정 안에서 좌석이 겹치지 않게 함)

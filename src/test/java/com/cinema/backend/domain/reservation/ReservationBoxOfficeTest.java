@@ -2,11 +2,16 @@
  * ReservationService의 직원 예약(회원 대리 예약 · 현장 판매, D-43) 통합 테스트를 담당하는 클래스
  * 작성이력
  * -2026-10-31: 파일 생성 및 작성 (ReservationConditionTest.java 구조 참고)
+ * -2026-12-15: 온라인 예매에 이메일 인증 여부 검사(D-61 보완)가 추가됨에 따라,
+ *              온라인 예매를 호출하는 테스트(createBoxOfficeWalkInReservation_seatReservedByOnlineCustomer_conflict)에서
+ *              targetEmail을 생성 직후 인증 완료로 변경. 그 외 테스트는 targetEmail을 대리 예약 대상으로만 쓰므로
+ *              변경하지 않음(직원 · 매표소 대상 회원까지 일괄 인증하지 않음) [AI 초안]
  ***/
 package com.cinema.backend.domain.reservation;
 
 import com.cinema.backend.TestcontainersConfiguration;
 import com.cinema.backend.domain.member.Member;
+import com.cinema.backend.domain.member.MemberRepository;
 import com.cinema.backend.domain.member.MemberService;
 import com.cinema.backend.domain.member.dto.MemberResponse;
 import com.cinema.backend.domain.movie.MovieService;
@@ -46,6 +51,7 @@ class ReservationBoxOfficeTest {
     @Autowired private SeatService seatService;
     @Autowired private ShowtimeService showtimeService;
     @Autowired private MemberService memberService;
+    @Autowired private MemberRepository memberRepository;
     @Autowired private WalkInAccountInitializer walkInAccountInitializer;
 
     @Value("${cinema.reservation.walk-in-account-email}")
@@ -216,6 +222,7 @@ class ReservationBoxOfficeTest {
     void createBoxOfficeWalkInReservation_seatReservedByOnlineCustomer_conflict() {
 
         Long seatId = createSeat("A", 1);
+        verifyEmail(targetEmail);
         reservationService.createOnlineReservation(targetEmail, showtimeId, List.of(seatId));
 
         assertThatThrownBy(() -> reservationService.createBoxOfficeWalkInReservation(
@@ -235,6 +242,14 @@ class ReservationBoxOfficeTest {
     private Long createSeat(String row, int column) {
 
         return seatService.createSeat(screenId, gradeId, row, column, null).getId();
+    }
+
+    // 생성 직후 이메일 인증 완료 상태로 변경 (createOnlineReservation()의 이메일 인증 검사, D-61 보완)
+    private void verifyEmail(String email) {
+
+        Member member = memberRepository.findByEmail(email);
+        member.updateEmailVerified(true);
+        memberRepository.save(member);
     }
 
     // 2099년 기준 시각 (엔티티가 과거 시각을 거부하므로 먼 미래 날짜 사용, ReservationConditionTest와 같은 방식)

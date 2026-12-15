@@ -2,10 +2,14 @@
  * 예약 동시성 테스트를 담당하는 클래스
  * 작성이력
  * -2026-10-28: 파일 생성 및 작성
+ * -2026-12-15: 온라인 예매에 이메일 인증 여부 검사(D-61 보완)가 추가됨에 따라, 회원 10명을 생성 직후
+ *              인증 완료로 변경. 각 스레드가 별도 트랜잭션에서 회원을 조회하므로 memberRepository.save()로
+ *              실제 커밋까지 반영함(@Transactional이 없는 이 파일의 특성) [AI 초안]
  ***/
 package com.cinema.backend.domain.reservation;
 
 import com.cinema.backend.TestcontainersConfiguration;
+import com.cinema.backend.domain.member.Member;
 import com.cinema.backend.domain.member.MemberRepository;
 import com.cinema.backend.domain.member.MemberService;
 import com.cinema.backend.domain.movie.MovieRepository;
@@ -88,7 +92,17 @@ class ReservationConcurrencyTest {
             String email = "concurrency" + i + "@test.com";
             memberIds.add(memberService.createMember(email, "password1234", "동시성회원" + i).getId());
             emails.add(email);
+            verifyEmail(email);
         }
+    }
+
+    // 생성 직후 이메일 인증 완료 상태로 변경 (createOnlineReservation()의 이메일 인증 검사, D-61 보완)
+    // save()로 커밋까지 반영해야, 각 스레드가 자신의 트랜잭션에서 조회할 때도 인증된 상태로 보인다.
+    private void verifyEmail(String email) {
+
+        Member member = memberRepository.findByEmail(email);
+        member.updateEmailVerified(true);
+        memberRepository.save(member);
     }
 
     @AfterEach
