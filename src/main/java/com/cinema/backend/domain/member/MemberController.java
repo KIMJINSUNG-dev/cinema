@@ -9,9 +9,13 @@
  *              @Valid 어노테이션 추가
  * -2026-12-11: createMember() 메서드를 MemberService.createMember()에서
  *              MemberService.signUp() 기반으로 변경
+ * -2026-12-15: 이메일 인증 처리를 위한 confirmEmailVerification() 메서드 작성 및
+ *              emailVerificationService 필드 추가
+ * -2026-12-15: 이메일 인증 코드 재발송을 위한 resendEmailVerificationCode() 메서드 작성
  ***/
 package com.cinema.backend.domain.member;
 
+import com.cinema.backend.domain.auth.EmailVerificationService;
 import com.cinema.backend.domain.member.dto.*;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -30,6 +34,7 @@ import org.springframework.web.bind.annotation.*;
 public class MemberController {
 
     private final MemberService memberService;
+    private final EmailVerificationService emailVerificationService;
 
     @PostMapping
     public ResponseEntity<MemberResponse> createMember(
@@ -121,5 +126,24 @@ public class MemberController {
     ) {
 
         return ResponseEntity.ok(memberService.updateIsWithdrawn(id, request.getIsWithdrawn(), email));
+    }
+
+    @PostMapping("/myinfo/email-verification/confirm")
+    public ResponseEntity<Void> confirmEmailVerification(
+            @Valid @RequestBody EmailVerificationConfirmRequest request,
+            @AuthenticationPrincipal String email
+    ) {
+
+        emailVerificationService.confirm(email, request.getCode());
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/myinfo/email-verification")
+    public ResponseEntity<Void> resendEmailVerificationCode(
+            @AuthenticationPrincipal String email
+    ) {
+
+        emailVerificationService.resendCode(email);
+        return ResponseEntity.noContent().build();
     }
 }

@@ -8,9 +8,12 @@
  *   캡처해 서로 대조함(코드 값 자체는 assert 대조에만 사용하고 로그 · 출력에는 남기지 않음)
  * 작성이력
  * -2026-12-15: 파일 생성 및 작성
+ * -2026-12-15: EmailVerificationService의 memberRepository 필드 추가에 따라
+ *              emailVerificationService 테스트 객체에도 memberRepository mock 추가 반영
  ***/
 package com.cinema.backend.domain.auth;
 
+import com.cinema.backend.domain.member.MemberRepository;
 import com.cinema.backend.global.mail.MailService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -45,6 +48,7 @@ class EmailVerificationServiceTest {
     private RedisTemplate<String, String> redisTemplate;
     private ValueOperations<String, String> valueOperations;
     private MailService mailService;
+    private MemberRepository memberRepository;
     private EmailVerificationService emailVerificationService;
 
     @BeforeEach
@@ -54,8 +58,9 @@ class EmailVerificationServiceTest {
         valueOperations = mock(ValueOperations.class);
         when(redisTemplate.opsForValue()).thenReturn(valueOperations);
         mailService = mock(MailService.class);
+        memberRepository = mock(MemberRepository.class);
 
-        emailVerificationService = new EmailVerificationService(redisTemplate, mailService);
+        emailVerificationService = new EmailVerificationService(redisTemplate, mailService, memberRepository);
         ReflectionTestUtils.setField(emailVerificationService, "codeTtlMinutes", CODE_TTL_MINUTES);
     }
 

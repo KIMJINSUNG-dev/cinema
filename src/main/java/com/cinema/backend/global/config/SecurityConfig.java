@@ -17,6 +17,10 @@
  * -2026-11-13: 고객용 좌석 조회(GET /api/showtimes/{id}/seats) permitAll 추가.
  *              GET /api/showtimes/**가 STAFF 전용이라(D-34와 같은 문제), 비로그인 허용 규칙을
  *              그보다 앞선 permitAll 블록(movies와 함께)에 둬서 먼저 매칭되게 함
+ * -2026-12-15: 회원가입 이메일 인증 처리(POST /api/members/myinfo/email-verification/confirm) 경로를
+ *              hasAnyRole("CUSTOMER")로 추가
+ * -2026-12-15: 회원가입 이메일 인증코드 재발송 처리(POST /api/members/myinfo/email-verification) 경로를
+ *              hasAnyRole("CUSTOMER")로 추가
  ***/
 package com.cinema.backend.global.config;
 
@@ -87,7 +91,9 @@ public class SecurityConfig {
                         .requestMatchers(
                                 HttpMethod.POST,
                                 "/api/auths/logout",
-                                "/api/reservations/online"
+                                "/api/reservations/online",
+                                "/api/members/myinfo/email-verification/confirm",
+                                "/api/members/myinfo/email-verification"
                         ).hasAnyRole("CUSTOMER")
                         .requestMatchers(
                                 HttpMethod.POST,
