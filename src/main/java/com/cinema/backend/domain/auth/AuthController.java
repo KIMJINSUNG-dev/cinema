@@ -8,14 +8,13 @@
  *              Refresh Token이 포함되어 있는 쿠키 수명을 0으로 설정(쿠키 삭제)하는 설계 반영 및
  *              login()/logout() 메서드에서 공통적으로 사용하게 된
  *              쿠키 생성 과정을 createRefreshTokenCookie() 메서드로 모듈화
+ * -2026-12-17: requestPasswordReset(), confirmPasswordReset() 메서드 및 관련 필드 추가
  ***/
 package com.cinema.backend.domain.auth;
 
-import com.cinema.backend.domain.auth.dto.LoginRequest;
-import com.cinema.backend.domain.auth.dto.LoginResponse;
-import com.cinema.backend.domain.auth.dto.LogoutRequest;
-import com.cinema.backend.domain.auth.dto.ReissueRequest;
+import com.cinema.backend.domain.auth.dto.*;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
@@ -32,6 +31,7 @@ import java.time.Duration;
 public class AuthController {
 
     private final AuthService authService;
+    private final PasswordResetService passwordResetService;
 
     @Value("${jwt.refresh-expiration}")
     private Long refreshExpiration;
@@ -84,6 +84,24 @@ public class AuthController {
         response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
 
         return ResponseEntity.ok().build();
+    }
+
+    @PostMapping("/password-reset")
+    public ResponseEntity<Void> requestPasswordReset(
+            @Valid @RequestBody PasswordResetRequest request
+    ) {
+
+        passwordResetService.requestReset(request.getEmail());
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/password-reset/confirm")
+    public ResponseEntity<Void> confirmPasswordReset(
+            @Valid @RequestBody PasswordResetConfirmRequest request
+    ) {
+
+        passwordResetService.confirmReset(request.getEmail(), request.getCode(), request.getNewPassword());
+        return ResponseEntity.noContent().build();
     }
 
     private ResponseCookie createRefreshTokenCookie(String value, Duration maxAge) {

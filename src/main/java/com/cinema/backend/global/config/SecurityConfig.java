@@ -21,6 +21,8 @@
  *              hasAnyRole("CUSTOMER")로 추가
  * -2026-12-15: 회원가입 이메일 인증코드 재발송 처리(POST /api/members/myinfo/email-verification) 경로를
  *              hasAnyRole("CUSTOMER")로 추가
+ * -2026-12-17: 비밀번호 재발급 코드 요청(POST /api/auths/password-reset) permitAll 추가.
+ * -2026-12-17: 비밀번호 재설정 처리(POST /api/auths/password-reset/confirm) permitAll 추가.
  ***/
 package com.cinema.backend.global.config;
 
@@ -73,7 +75,9 @@ public class SecurityConfig {
                                 HttpMethod.POST,
                                 "/api/members",
                                 "/api/auths/login",
-                                "/api/auths/reissue"
+                                "/api/auths/reissue",
+                                "/api/auths/password-reset",
+                                "/api/auths/password-reset/confirm"
                         ).permitAll()
                         .requestMatchers(
                                 HttpMethod.GET,
