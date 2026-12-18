@@ -2,6 +2,7 @@
  * 패스워드 재발급 메일 발송을 담당하는 클래스
  * 작성이력
  * -2026-12-17: 파일 생성 및 작성
+ * -2026-12-18: 인증 코드 생성 코드를 VerificationCodeGenerator.java로 이동 및 기존 관련 코드 삭제
  ***/
 package com.cinema.backend.domain.auth;
 
@@ -13,8 +14,9 @@ import org.springframework.mail.MailException;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
 
-import java.security.SecureRandom;
 import java.time.Duration;
+
+import static com.cinema.backend.global.util.VerificationCodeGenerator.generate;
 
 @Component
 @RequiredArgsConstructor
@@ -22,8 +24,6 @@ public class PasswordResetMailSender {
 
     private final RedisTemplate<String, String> redisTemplate;
     private final MailService mailService;
-
-    private final SecureRandom secureRandom = new SecureRandom();
 
     @Value("${cinema.email-verification.code-ttl-minutes}")
     private long codeTtlMinutes;
@@ -43,7 +43,7 @@ public class PasswordResetMailSender {
 
         String resetKey = buildResetKey(email);
         String resetFailKey = buildResetFailKey(email);
-        String code = String.format("%06d", secureRandom.nextInt(1_000_000));
+        String code = generate();
         redisTemplate.opsForValue().set(resetKey, code, Duration.ofMinutes(codeTtlMinutes));
         redisTemplate.delete(resetFailKey);
 

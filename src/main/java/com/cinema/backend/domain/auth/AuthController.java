@@ -9,10 +9,13 @@
  *              login()/logout() 메서드에서 공통적으로 사용하게 된
  *              쿠키 생성 과정을 createRefreshTokenCookie() 메서드로 모듈화
  * -2026-12-17: requestPasswordReset(), confirmPasswordReset() 메서드 및 관련 필드 추가
+ * -2026-12-18: 아이디 찾기 요청을 위한 requestFindEmail() 메서드 및 관련 필드 추가
  ***/
 package com.cinema.backend.domain.auth;
 
 import com.cinema.backend.domain.auth.dto.*;
+import com.cinema.backend.domain.member.RecoveryEmailService;
+import com.cinema.backend.domain.member.dto.RecoveryEmailRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -32,6 +35,7 @@ public class AuthController {
 
     private final AuthService authService;
     private final PasswordResetService passwordResetService;
+    private final RecoveryEmailService recoveryEmailService;
 
     @Value("${jwt.refresh-expiration}")
     private Long refreshExpiration;
@@ -101,6 +105,15 @@ public class AuthController {
     ) {
 
         passwordResetService.confirmReset(request.getEmail(), request.getCode(), request.getNewPassword());
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/find-email")
+    public ResponseEntity<Void> requestFindEmail(
+            @Valid @RequestBody RecoveryEmailRequest request
+    ) {
+
+        recoveryEmailService.requestRegisteredEmails(request.getRecoveryEmail());
         return ResponseEntity.noContent().build();
     }
 

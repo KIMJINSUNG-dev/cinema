@@ -9,6 +9,8 @@
  * -2026-11-24: 이메일 정규화 static 메서드 추가 및 updateEmail()에 적용
  *              updateNickname() 메서드의 nickname 값에 trim() 적용
  * -2026-12-09: updateNickname() 메서드에 닉네임 규칙 검증 추가
+ * -2026-12-18: 보조 이메일 기능 구현을 위한 recoveryEmail 필드 및
+ *              updateRecoveryEmail(), clearRecoveryEmail() 메서드 추가
  ***/
 package com.cinema.backend.domain.member;
 
@@ -36,6 +38,9 @@ public class Member extends BaseEntity {
     // 이메일의 경우 긴 이메일을 고려하여 length = 100으로 설정
     @Column(nullable = false, unique = true, length = 100)
     private String email;
+
+    @Column(name = "recovery_email", length = 100)
+    private String recoveryEmail;
 
     // 비밀번호의 경우 BCrypt 암호화를 고려하여(암호화 결과값의 길이 = 60자) length = 100으로 설정
     @Column(nullable = false, length = 100)
@@ -75,6 +80,20 @@ public class Member extends BaseEntity {
             throw new IllegalArgumentException("이메일은 비워둘 수 없습니다.");
         }
         this.email = normalizeEmail(email);
+    }
+
+    public void updateRecoveryEmail(String recoveryEmail) {
+
+        if (recoveryEmail == null || recoveryEmail.isBlank()) {
+
+            throw new IllegalArgumentException("보조 이메일은 비워둘 수 없습니다.");
+        }
+        this.recoveryEmail = normalizeEmail(recoveryEmail);
+    }
+
+    public void clearRecoveryEmail() {
+
+        this.recoveryEmail = null;
     }
 
     public void updatePassword(String password) {

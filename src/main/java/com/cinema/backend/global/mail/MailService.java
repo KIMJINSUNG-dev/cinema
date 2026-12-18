@@ -2,6 +2,7 @@
  * 이메일 발송을 담당하는 클래스
  * 작성이력
  * -2026-12-10: 파일 생성 및 작성
+ * -2026-12-18: maskEmail() 메서드를 EmailMaskUtil.java로 이동 및 기존 메서드 삭제
  ***/
 package com.cinema.backend.global.mail;
 
@@ -12,6 +13,8 @@ import org.springframework.mail.MailException;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Service;
+
+import static com.cinema.backend.global.util.EmailMaskUtil.maskEmail;
 
 @Slf4j
 @Service
@@ -38,52 +41,5 @@ public class MailService {
             log.warn("메일 발송 실패: to={}", maskEmail(to), e);
             throw e;
         }
-    }
-
-    private static String maskEmail(String email) {
-
-        if (email == null) {
-
-            return "***";
-        }
-
-        String[] result = email.split("@");
-        String maskedEmail;
-
-        switch (result.length) {
-
-            case 1:
-
-                if (result[0].length() > 2) {
-
-                    String maskPart = "*".repeat(result[0].length() - 2);
-                    maskedEmail = result[0].substring(0, 2) + maskPart;
-                } else {
-
-                    maskedEmail = "*".repeat(result[0].length());
-                }
-                break;
-
-            case 2:
-                String localPart = result[0];
-                String domainPart = result[1];
-
-                if (localPart.length() > 2) {
-
-                    String maskPart = "*".repeat(localPart.length() - 2);
-                    localPart = localPart.substring(0, 2) + maskPart;
-                } else {
-
-                    localPart = "*".repeat(localPart.length());
-                }
-
-                maskedEmail = localPart + "@" + domainPart;
-                break;
-
-            default:
-                maskedEmail = "*".repeat(email.length());
-                break;
-        }
-        return maskedEmail;
     }
 }

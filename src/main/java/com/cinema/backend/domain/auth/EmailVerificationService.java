@@ -4,6 +4,8 @@
  * -2026-12-14: 파일 생성 및 작성
  * -2026-12-15: 인증 코드 확인 메서드 confirm() 및 관련 필드, 편의 메서드 추가
  * -2026-12-15: 인증 코드 재전송 메서드 resendCode() 및 관련 필드, 편의 메서드 추가
+ * -2026-12-18: 인증 코드 생성 코드를 VerificationCodeGenerator.java로 이동 및 기존 관련 코드 삭제
+ * -2026-12-18: 이메일 내용(인증 코드 관련 안내문) 보완
  ***/
 package com.cinema.backend.domain.auth;
 
@@ -18,8 +20,9 @@ import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.security.SecureRandom;
 import java.time.Duration;
+
+import static com.cinema.backend.global.util.VerificationCodeGenerator.generate;
 
 @Service
 @RequiredArgsConstructor
@@ -34,8 +37,6 @@ public class EmailVerificationService {
 
     // 코드 재발급 대기시간
     private static final int RESEND_COOLDOWN_SECONDS = 60;
-
-    private final SecureRandom secureRandom = new SecureRandom();
 
     @Value("${cinema.email-verification.code-ttl-minutes}")
     private long codeTtlMinutes;
@@ -58,12 +59,15 @@ public class EmailVerificationService {
     public void sendCode(String email) {
 
         String key = buildCodeKey(email);
-        String code = String.format("%06d", secureRandom.nextInt(1_000_000));
+        String code = generate();
         redisTemplate.opsForValue().set(key, code, Duration.ofMinutes(codeTtlMinutes));
         mailService.send(
                 email,
                 "[Cinema] 이메일 인증 코드",
-                "인증 코드: " + code + "\n해당 코드는 " + codeTtlMinutes + "분간 유효합니다."
+                "인증 코드: "
+                        + code
+                        + "\n해당 코드는 " + codeTtlMinutes + "분간 유효합니다."
+                        + "\n요청한 적이 없다면 이 메일을 무시해 주세요."
         );
     }
 

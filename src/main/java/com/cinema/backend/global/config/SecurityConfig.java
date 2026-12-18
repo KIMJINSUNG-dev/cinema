@@ -23,6 +23,11 @@
  *              hasAnyRole("CUSTOMER")로 추가
  * -2026-12-17: 비밀번호 재발급 코드 요청(POST /api/auths/password-reset) permitAll 추가.
  * -2026-12-17: 비밀번호 재설정 처리(POST /api/auths/password-reset/confirm) permitAll 추가.
+ * -2026-12-18: 보조 이메일 처리 경로 hasAnyRole("CUSTOMER") 추가.
+ *              -POST /api/members/myinfo/recovery-email
+ *              -POST /api/members/myinfo/recovery-email/confirm
+ *              -DELETE /api/members/myinfo/recovery-email
+ * -2026-12-18: 아이디 찾기 요청(POST /api/auths/find-email) permitAll 추가.
  ***/
 package com.cinema.backend.global.config;
 
@@ -77,7 +82,8 @@ public class SecurityConfig {
                                 "/api/auths/login",
                                 "/api/auths/reissue",
                                 "/api/auths/password-reset",
-                                "/api/auths/password-reset/confirm"
+                                "/api/auths/password-reset/confirm",
+                                "/api/auths/find-email"
                         ).permitAll()
                         .requestMatchers(
                                 HttpMethod.GET,
@@ -97,7 +103,13 @@ public class SecurityConfig {
                                 "/api/auths/logout",
                                 "/api/reservations/online",
                                 "/api/members/myinfo/email-verification/confirm",
-                                "/api/members/myinfo/email-verification"
+                                "/api/members/myinfo/email-verification",
+                                "/api/members/myinfo/recovery-email",
+                                "/api/members/myinfo/recovery-email/confirm"
+                        ).hasAnyRole("CUSTOMER")
+                        .requestMatchers(
+                                HttpMethod.DELETE,
+                                "/api/members/myinfo/recovery-email"
                         ).hasAnyRole("CUSTOMER")
                         .requestMatchers(
                                 HttpMethod.POST,

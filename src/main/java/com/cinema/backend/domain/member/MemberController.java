@@ -12,6 +12,10 @@
  * -2026-12-15: 이메일 인증 처리를 위한 confirmEmailVerification() 메서드 작성 및
  *              emailVerificationService 필드 추가
  * -2026-12-15: 이메일 인증 코드 재발송을 위한 resendEmailVerificationCode() 메서드 작성
+ * -2026-12-18: 보조 이메일 등록 및 인증 코드 발송을 위한 recoveryEmailService 필드 추가 및 아래 메서드 작성
+ *              -requestRecoveryEmailRegistration()
+ *              -confirmRecoveryEmailRegistration()
+ *              -deleteRecoveryEmail()
  ***/
 package com.cinema.backend.domain.member;
 
@@ -35,6 +39,7 @@ public class MemberController {
 
     private final MemberService memberService;
     private final EmailVerificationService emailVerificationService;
+    private final RecoveryEmailService recoveryEmailService;
 
     @PostMapping
     public ResponseEntity<MemberResponse> createMember(
@@ -144,6 +149,35 @@ public class MemberController {
     ) {
 
         emailVerificationService.resendCode(email);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/myinfo/recovery-email")
+    public ResponseEntity<Void> requestRecoveryEmailRegistration(
+            @Valid @RequestBody RecoveryEmailRequest request,
+            @AuthenticationPrincipal String email
+    ) {
+
+        recoveryEmailService.requestRegistration(email, request.getRecoveryEmail());
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/myinfo/recovery-email/confirm")
+    public ResponseEntity<Void> confirmRecoveryEmailRegistration(
+            @Valid @RequestBody RecoveryEmailConfirmRequest request,
+            @AuthenticationPrincipal String email
+    ) {
+
+        recoveryEmailService.confirm(email, request.getCode());
+        return ResponseEntity.noContent().build();
+    }
+
+    @DeleteMapping("/myinfo/recovery-email")
+    public ResponseEntity<Void> deleteRecoveryEmail(
+            @AuthenticationPrincipal String email
+    ) {
+
+        recoveryEmailService.delete(email);
         return ResponseEntity.noContent().build();
     }
 }
