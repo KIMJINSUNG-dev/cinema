@@ -4,6 +4,7 @@
  * 작성이력
  * -2026-11-24: 파일 생성 및 작성
  * -2026-12-09: updateNickname() 길이 규칙(D-60) 경계값 테스트 추가 [AI 초안]
+ * -2026-12-18: updateRecoveryEmail() · clearRecoveryEmail() 테스트 추가 [AI 초안]
  ***/
 package com.cinema.backend.domain.member;
 
@@ -140,5 +141,50 @@ class MemberTest {
         assertThatThrownBy(() -> member.updateNickname(" a "))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("닉네임은 2 ~ 20자로 입력해 주세요.");
+    }
+
+    @Test
+    @DisplayName("updateRecoveryEmail - 정규화(trim · 소문자)해서 저장")
+    void updateRecoveryEmail_normalizesBeforeStoring() {
+
+        Member member = new Member();
+
+        member.updateRecoveryEmail(" A@B.Com ");
+
+        assertThat(member.getRecoveryEmail()).isEqualTo("a@b.com");
+    }
+
+    @Test
+    @DisplayName("updateRecoveryEmail - null이면 비워둘 수 없다는 메시지의 IllegalArgumentException")
+    void updateRecoveryEmail_null_throwsException() {
+
+        Member member = new Member();
+
+        assertThatThrownBy(() -> member.updateRecoveryEmail(null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("보조 이메일은 비워둘 수 없습니다.");
+    }
+
+    @Test
+    @DisplayName("updateRecoveryEmail - 빈 값이면 비워둘 수 없다는 메시지의 IllegalArgumentException")
+    void updateRecoveryEmail_blank_throwsException() {
+
+        Member member = new Member();
+
+        assertThatThrownBy(() -> member.updateRecoveryEmail(" "))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("보조 이메일은 비워둘 수 없습니다.");
+    }
+
+    @Test
+    @DisplayName("clearRecoveryEmail - 보조 이메일을 null로 변경")
+    void clearRecoveryEmail_setsRecoveryEmailToNull() {
+
+        Member member = new Member();
+        member.updateRecoveryEmail("a@b.com");
+
+        member.clearRecoveryEmail();
+
+        assertThat(member.getRecoveryEmail()).isNull();
     }
 }
