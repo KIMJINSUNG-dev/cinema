@@ -19,6 +19,8 @@
  * -2026-10-28: 예약을 DB에 저장할 때(reservationSeats)
  *              예약 객체에 포함된 ReservationSeat 목록의 예약 좌석도 저장되도록
  *              reservationSeats 필드에 cascade = CascadeType.PERSIST 적용
+ * -2026-12-23: 결제 기한 필드 expiresAt, 결제 기한 설정 메서드 holdForPayment(),
+ *              예약 총액 메서드 getTotalPrice() 추가
  ***/
 package com.cinema.backend.domain.reservation;
 
@@ -32,6 +34,7 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
+import java.time.LocalDateTime;
 import java.util.*;
 
 @Entity
@@ -97,6 +100,8 @@ public class Reservation extends BaseEntity {
 
     @OneToMany(mappedBy = "reservation", cascade = CascadeType.PERSIST)
     private List<ReservationSeat> reservationSeats = new ArrayList<>();
+
+    private LocalDateTime expiresAt;
 
     public enum Channel {
 
@@ -194,5 +199,27 @@ public class Reservation extends BaseEntity {
     public List<ReservationSeat> getReservationSeats() {
 
         return Collections.unmodifiableList(reservationSeats);
+    }
+
+    public void holdForPayment(LocalDateTime expiresAt) {
+
+        if (expiresAt == null) {
+
+            throw new IllegalArgumentException("결제 기한을 입력하세요.");
+        }
+
+        if (channel != Channel.ONLINE) {
+
+            throw new IllegalStateException("결제 기한은 온라인 예약에만 적용됩니다.");
+        }
+
+        validateTransition("결제 기한을 설정", EnumSet.of(ReservationStatus.PENDING));
+
+        this.expiresAt = expiresAt;
+    }
+
+    public int getTotalPrice() {
+
+        return reservationSeats.stream().mapToInt(ReservationSeat::getPrice).sum();
     }
 }

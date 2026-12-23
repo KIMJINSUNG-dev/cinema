@@ -7,6 +7,7 @@
  *              직원용(memberId 쿼리 파라미터, 전체 회원 대상) 경로 분리 (D-13 · D-46)
  * -2026-10-31: 직원 예약(회원 대리 예약 · 현장 판매) API 추가 (D-43)
  *              처리 직원도 요청 본문이 아니라 로그인 정보(@AuthenticationPrincipal)에서 받음
+ * -2026-12-23: createOnlineReservation() 메서드가 OnlineReservationResponse를 반환하도록 변경
  *
  * 예약 주체(회원)는 요청 본문이 아니라 로그인 정보(@AuthenticationPrincipal)에서 받는다.
  * (AuthController.logout()과 같은 방식)
@@ -17,6 +18,7 @@ import com.cinema.backend.domain.reservation.dto.ReservationBoxOfficeMemberCreat
 import com.cinema.backend.domain.reservation.dto.ReservationBoxOfficeWalkInCreateRequest;
 import com.cinema.backend.domain.reservation.dto.ReservationOnlineCreateRequest;
 import com.cinema.backend.domain.reservation.dto.ReservationResponse;
+import com.cinema.backend.domain.reservation.dto.OnlineReservationResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -35,12 +37,12 @@ public class ReservationController {
     private final ReservationService reservationService;
 
     @PostMapping("/online")
-    public ResponseEntity<ReservationResponse> createOnlineReservation(
+    public ResponseEntity<OnlineReservationResponse> createOnlineReservation(
             @AuthenticationPrincipal String email,
             @RequestBody ReservationOnlineCreateRequest request
     ) {
 
-        ReservationResponse response = reservationService.createOnlineReservation(
+        OnlineReservationResponse response = reservationService.createOnlineReservation(
                 email,
                 request.getShowtimeId(),
                 request.getSeatIds()

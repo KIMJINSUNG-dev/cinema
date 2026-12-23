@@ -21,11 +21,18 @@
  *              createOnlineReservation()의 회원 조회 · 검증 로직을 기존 findActiveMember()로 대체(중복 제거)
  * -2026-12-15: 이메일 인증 여부 검사 메서드 validateEmailVerified() 추가 및
  *              createOnlineReservation(), cancelMyReservation() 메서드에 반영
+ * -2026-12-23: createReservation()을 confirm 후 ReservationResponse를 직접 반환하는 방식에서
+ *              confirm 없이 Reservation만 반환하고 확정은 예약 경로 진입 메서드에서 수행하는 방식으로 리워크,
+ *              온라인 예약은 OnlineReservationResponse/매표소 예약은 ReservationResponse를 반환하도록 작업
+ *
  ***/
 package com.cinema.backend.domain.reservation;
 
 import com.cinema.backend.domain.member.Member;
 import com.cinema.backend.domain.member.MemberRepository;
+import com.cinema.backend.domain.payment.Payment;
+import com.cinema.backend.domain.payment.PaymentRepository;
+import com.cinema.backend.domain.reservation.dto.OnlineReservationResponse;
 import com.cinema.backend.domain.reservation.dto.ReservationResponse;
 import com.cinema.backend.domain.screen.Seat;
 import com.cinema.backend.domain.screen.SeatRepository;
@@ -57,6 +64,7 @@ public class ReservationService {
     private final ShowtimeRepository showtimeRepository;
     private final SeatRepository seatRepository;
     private final ReservationSeatRepository reservationSeatRepository;
+    private final PaymentRepository paymentRepository;
 
     @Value("${cinema.reservation.max-reservation-seat-count}")
     private int maxReservationSeatCount;
@@ -68,6 +76,10 @@ public class ReservationService {
     // 현장 판매 예약의 주인(member), WalkInAccountInitializer가 앱 시작 시 이 이메일로 계정을 생성해둠 (D-43)
     @Value("${cinema.reservation.walk-in-account-email}")
     private String walkInAccountEmail;
+    
+    // 결제 기한(온라인 예매에서 총액이 0보다 큰 경우 사용)
+    @Value("${cinema.reservation.payment-hold-minutes}")
+    private int paymentHoldMinutes;
 
     // 매표소 예약 처리 직원으로 허용하는 역할 (D-12 역할 계층과 같은 "허용 목록" 방식, D-41 validateTransition()과 같은 이유)
     private static final EnumSet<Member.Role> STAFF_OR_ABOVE =
@@ -75,7 +87,7 @@ public class ReservationService {
 
     // 락을 적용한 뒤 예약 좌석 검사 시 최신 커밋을 체크하도록 READ_COMMITTED 지정
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public ReservationResponse createOnlineReservation(
+    public OnlineReservationResponse createOnlineReservation(
             String email,
             Long showtimeId,
             List<Long> seatIds
@@ -83,8 +95,25 @@ public class ReservationService {
 
         Member member = findActiveMember(email);
         validateEmailVerified(member, "이메일 인증 후 예매할 수 있습니다.");
+        Reservation reservation = createReservation(
+                showtimeId,
+                seatIds,
+                showtime -> Reservation.online(member, showtime));
 
-        return createReservation(showtimeId, seatIds, showtime -> Reservation.online(member, showtime));
+        int totalPrice = reservation.getTotalPrice();
+
+        if (totalPrice == 0) {
+
+            reservation.confirm();
+            return new OnlineReservationResponse(reservation, null);
+        }
+
+        reservation.holdForPayment(LocalDateTime.now().plusMinutes(paymentHoldMinutes));
+
+        Payment payment = Payment.ready(reservation, Payment.Provider.TOSS, totalPrice);
+        paymentRepository.save(payment);
+
+        return new OnlineReservationResponse(reservation, payment);
     }
 
     // 직원용: 회원 대리 예약 (주인 = 대상 회원, 처리 직원 = 로그인한 직원, D-43)
@@ -105,8 +134,13 @@ public class ReservationService {
             throw new IllegalArgumentException("현장 판매 시스템 계정은 대리 예약 대상이 될 수 없습니다.");
         }
 
-        return createReservation(
-                showtimeId, seatIds, showtime -> Reservation.boxOffice(targetMember, showtime, staff));
+        Reservation reservation = createReservation(
+                showtimeId,
+                seatIds,
+                showtime -> Reservation.boxOffice(targetMember, showtime, staff));
+        reservation.confirm();
+
+        return new ReservationResponse(reservation);
     }
 
     // 직원용: 현장 판매 (주인 = 현장 판매 시스템 계정, 처리 직원 = 로그인한 직원, D-43)
@@ -127,14 +161,19 @@ public class ReservationService {
             throw new IllegalStateException("현장 판매 시스템 계정을 찾을 수 없습니다.");
         }
 
-        return createReservation(
-                showtimeId, seatIds, showtime -> Reservation.boxOffice(walkInAccount, showtime, staff));
+        Reservation reservation = createReservation(
+                showtimeId,
+                seatIds,
+                showtime -> Reservation.boxOffice(walkInAccount, showtime, staff));
+        reservation.confirm();
+
+        return new ReservationResponse(reservation);
     }
 
     /*
      * 예약 공통 로직(D-39 · D-42): 상영 일정 id null 검사 · 좌석 수 · 중복 검사 ·
      * 상영 일정 락(비관적 락) · 상태 · 시작 시각 검사 · 좌석 소속 · 활성 · 이미 예약됨 검사 ·
-     * 좌석 추가 · 저장 · 확정. 온라인 · 대리 · 현장 세 경로가 공통으로 사용하며,
+     * 좌석 추가 · 저장(확정 · 결제 대기 처리는 각 진입 메서드에서). 온라인 · 대리 · 현장 세 경로가 공통으로 사용하며,
      * 예약 객체 생성 방식(online/boxOffice)만 reservationFactory로 경로별로 다르게 받는다.
      * 검사 순서와 예외 종류 · 메시지는 기존 createOnlineReservation()과 같다.
      *
@@ -142,7 +181,7 @@ public class ReservationService {
      * 클래스 메서드 호출이 되므로 격리 수준(READ_COMMITTED, D-39)이 적용되지 않는다.
      * 따라서 이 메서드를 호출하는 공개 진입 메서드(createOnlineReservation() 등) 각각에 붙인다.
      */
-    private ReservationResponse createReservation(
+    private Reservation createReservation(
             Long showtimeId,
             List<Long> seatIds,
             Function<Showtime, Reservation> reservationFactory
@@ -209,9 +248,8 @@ public class ReservationService {
             reservation.addSeat(seat, seat.getSeatGrade().getBasePrice());
         }
         reservationRepository.save(reservation);
-        reservation.confirm();
 
-        return new ReservationResponse(reservation);
+        return reservation;
     }
 
     // 고객용: 본인 예약 목록 조회 (취소된 예약 포함, 정렬 · 페이지 크기는 컨트롤러의 Pageable 기본값을 따름)
