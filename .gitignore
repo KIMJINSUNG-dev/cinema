@@ -39,3 +39,6 @@ out/
 # JVM 비정상 종료 진단 파일
 hs_err_pid*.log
 replay_pid*.log
+
+# Claude Code 개인 설정(PC마다 다름, 허용 명령 기록)
+.claude/settings.local.json
