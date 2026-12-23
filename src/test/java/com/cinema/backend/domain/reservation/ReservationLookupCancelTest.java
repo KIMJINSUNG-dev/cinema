@@ -6,6 +6,9 @@
  * -2026-12-15: 온라인 예매 · 본인 취소에 이메일 인증 여부 검사(D-61 보완)가 추가됨에 따라,
  *              이 파일의 모든 회원(ownerEmail · otherEmail)을 생성 직후 인증 완료로 변경 [AI 초안]
  *              (이 파일에서는 두 회원 모두 온라인 예매 · 본인 취소에만 쓰이므로 setUp()에서 일괄 처리)
+ * -2026-12-23: 7-1(결제 엔티티 · 온라인 예약 PENDING 전환)에 따라, 총액이 0보다 큰 온라인 예약은
+ *              생성 직후 CONFIRMED가 아니라 PENDING이므로 조회 · 취소 전후 상태 기대값을 수정
+ *              (검증 의도인 조회 응답 구조 · 소유권 · 취소 마감 거부 자체는 바뀌지 않음) [AI 초안]
  *
  * 1번(최신순 정렬) 테스트: 같은 트랜잭션 안에서 연속으로 예약을 생성하면 예매 일시(createdAt)가
  * 같은 값으로 저장될 수 있어(D-37 규칙 3이 과거 시각 검증에 2099년을 쓰는 것과 같은 이유로,
@@ -144,7 +147,7 @@ class ReservationLookupCancelTest {
         ReservationResponse response = reservationService.findMyReservation(ownerEmail, resId);
 
         assertThat(response.getId()).isEqualTo(resId);
-        assertThat(response.getReservationStatus()).isEqualTo(Reservation.ReservationStatus.CONFIRMED);
+        assertThat(response.getReservationStatus()).isEqualTo(Reservation.ReservationStatus.PENDING);
         assertThat(response.getReservedAt()).isNotNull();
     }
 
@@ -176,7 +179,7 @@ class ReservationLookupCancelTest {
 
         ReservationResponse rebooked = reservationService.createOnlineReservation(
                 otherEmail, showtimeId, List.of(seatId));
-        assertThat(rebooked.getReservationStatus()).isEqualTo(Reservation.ReservationStatus.CONFIRMED);
+        assertThat(rebooked.getReservationStatus()).isEqualTo(Reservation.ReservationStatus.PENDING);
     }
 
     @Test
@@ -192,7 +195,7 @@ class ReservationLookupCancelTest {
                 .hasMessageContaining("권한이 없습니다.");
 
         Reservation reservation = reservationRepository.findById(resId).orElseThrow();
-        assertThat(reservation.getReservationStatus()).isEqualTo(Reservation.ReservationStatus.CONFIRMED);
+        assertThat(reservation.getReservationStatus()).isEqualTo(Reservation.ReservationStatus.PENDING);
     }
 
     @Test
@@ -223,7 +226,7 @@ class ReservationLookupCancelTest {
                 .hasMessageContaining("취소 가능 시간이 지난 예약입니다.");
 
         Reservation reservation = reservationRepository.findById(resId).orElseThrow();
-        assertThat(reservation.getReservationStatus()).isEqualTo(Reservation.ReservationStatus.CONFIRMED);
+        assertThat(reservation.getReservationStatus()).isEqualTo(Reservation.ReservationStatus.PENDING);
     }
 
     @Test

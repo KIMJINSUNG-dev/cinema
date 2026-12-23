@@ -5,6 +5,9 @@
  *   설정 · 데이터 준비 방식(영화 · 상영관 · 좌석 등급 · 좌석 · 상영 일정을 setUp()에서 준비)
  * 작성이력
  * -2026-12-15: 파일 생성 및 작성
+ * -2026-12-23: 7-1(결제 엔티티 · 온라인 예약 PENDING 전환)에 따라, 총액이 0보다 큰 온라인 예약은
+ *              생성 직후 CONFIRMED가 아니라 PENDING이므로 두 성공 시나리오의 상태 기대값 수정
+ *              (매표소 경로는 그대로 즉시 CONFIRMED라 변경하지 않음) [AI 초안]
  ***/
 package com.cinema.backend.domain.reservation;
 
@@ -105,7 +108,7 @@ class ReservationEmailVerificationTest {
         // 좌석이 실제로 예매 가능한 상태인지, 인증된 회원으로 같은 좌석을 예매해 직접 증명한다
         ReservationResponse response = reservationService.createOnlineReservation(
                 verifiedEmail, showtimeId, List.of(seatId));
-        assertThat(response.getReservationStatus()).isEqualTo(Reservation.ReservationStatus.CONFIRMED);
+        assertThat(response.getReservationStatus()).isEqualTo(Reservation.ReservationStatus.PENDING);
     }
 
     @Test
@@ -190,7 +193,7 @@ class ReservationEmailVerificationTest {
         ReservationResponse response = reservationService.createOnlineReservation(
                 verifiedEmail, showtimeId, List.of(seatId));
 
-        assertThat(response.getReservationStatus()).isEqualTo(Reservation.ReservationStatus.CONFIRMED);
+        assertThat(response.getReservationStatus()).isEqualTo(Reservation.ReservationStatus.PENDING);
         assertThat(response.getChannel()).isEqualTo(Reservation.Channel.ONLINE);
     }
 

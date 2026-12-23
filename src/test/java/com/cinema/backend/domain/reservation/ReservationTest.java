@@ -11,6 +11,8 @@
  * -2026-10-26: ReservationSeat.java의 DB 유니크 제약 기능 구현 및
  *              Reservation.java, ReservationSeat.java 사이의
  *              양방향 관계 구현에 따른 검증 메서드 추가
+ * -2026-12-23: 7-1(결제 엔티티 · 예약 결제 기한) 추가에 따른 holdForPayment() · getTotalPrice() 검증
+ *              메서드 추가 [AI 초안]
  ***/
 package com.cinema.backend.domain.reservation;
 
@@ -20,6 +22,8 @@ import com.cinema.backend.domain.showtime.Showtime;
 import com.cinema.backend.global.exception.ConflictException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+
+import java.time.LocalDateTime;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -330,5 +334,88 @@ class ReservationTest {
 
         assertThatThrownBy(() -> reservation.getReservationSeats().add(null))
                 .isInstanceOf(UnsupportedOperationException.class);
+    }
+
+    @Test
+    @DisplayName("결제 대기 → 결제 기한 설정: 허용되고 기한이 저장됨")
+    void pending_holdForPayment_allowed() {
+
+        Reservation reservation = newReservation();
+        LocalDateTime expiresAt = LocalDateTime.of(2099, 1, 1, 0, 10);
+
+        reservation.holdForPayment(expiresAt);
+
+        assertThat(reservation.getExpiresAt()).isEqualTo(expiresAt);
+    }
+
+    @Test
+    @DisplayName("결제 기한 설정: 기한이 없으면(null) 거부")
+    void holdForPayment_nullExpiresAt_rejected() {
+
+        Reservation reservation = newReservation();
+
+        assertThatThrownBy(() -> reservation.holdForPayment(null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("결제 기한을 입력하세요.");
+    }
+
+    @Test
+    @DisplayName("매표소 예약 → 결제 기한 설정: 거부(온라인 예약에만 적용)")
+    void boxOffice_holdForPayment_rejected() {
+
+        Reservation reservation = Reservation.boxOffice(
+                mock(Member.class), mock(Showtime.class), mock(Member.class));
+
+        assertThatThrownBy(() -> reservation.holdForPayment(LocalDateTime.of(2099, 1, 1, 0, 10)))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("결제 기한은 온라인 예약에만 적용됩니다.");
+    }
+
+    @Test
+    @DisplayName("예매 완료 → 결제 기한 설정: 거부되고 상태는 그대로")
+    void confirmed_holdForPayment_rejected() {
+
+        Reservation reservation = newReservation();
+        reservation.confirm(); // 준비: 예매 완료 상태로 만들기
+
+        assertThatThrownBy(() -> reservation.holdForPayment(LocalDateTime.of(2099, 1, 1, 0, 10)))
+                .isInstanceOf(ConflictException.class)
+                .hasMessageContaining("예매 완료 상태의 예약은 결제 기한을 설정할 수 없습니다");
+
+        assertThat(reservation.getReservationStatus()).isEqualTo(Reservation.ReservationStatus.CONFIRMED);
+    }
+
+    @Test
+    @DisplayName("취소 → 결제 기한 설정: 거부되고 상태는 그대로")
+    void canceled_holdForPayment_rejected() {
+
+        Reservation reservation = newReservation();
+        reservation.cancel(); // 준비: 취소 상태로 만들기
+
+        assertThatThrownBy(() -> reservation.holdForPayment(LocalDateTime.of(2099, 1, 1, 0, 10)))
+                .isInstanceOf(ConflictException.class)
+                .hasMessageContaining("취소 상태의 예약은 결제 기한을 설정할 수 없습니다");
+
+        assertThat(reservation.getReservationStatus()).isEqualTo(Reservation.ReservationStatus.CANCELED);
+    }
+
+    @Test
+    @DisplayName("예매 총액: 좌석별 가격의 합")
+    void getTotalPrice_sumsSeatPrices() {
+
+        Reservation reservation = newReservation();
+        reservation.addSeat(mock(Seat.class), 10000);
+        reservation.addSeat(mock(Seat.class), 20000);
+
+        assertThat(reservation.getTotalPrice()).isEqualTo(30000);
+    }
+
+    @Test
+    @DisplayName("예매 총액: 좌석이 없으면 0")
+    void getTotalPrice_noSeats_zero() {
+
+        Reservation reservation = newReservation();
+
+        assertThat(reservation.getTotalPrice()).isZero();
     }
 }

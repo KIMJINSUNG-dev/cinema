@@ -4,6 +4,8 @@
  * -2026-11-01: 파일 생성 및 작성 (ReservationConcurrencyTest.java 구조 참고)
  * -2026-12-15: 온라인 예매에 이메일 인증 여부 검사(D-61 보완)가 추가됨에 따라, 9번 시나리오에서 쓰는
  *              회원을 생성 직후 인증 완료로 변경. save()로 커밋까지 반영함(ReservationConcurrencyTest와 같은 이유) [AI 초안]
+ * -2026-12-23: 7-1(결제 엔티티 · 온라인 예약 PENDING 전환)에 따라 온라인 예약에 결제(Payment)가 함께
+ *              저장되므로, tearDown()에서 결제를 예약보다 먼저 삭제하도록 수정(ReservationConcurrencyTest와 같은 이유) [AI 초안]
  ***/
 package com.cinema.backend.domain.showtime;
 
@@ -13,6 +15,7 @@ import com.cinema.backend.domain.member.MemberRepository;
 import com.cinema.backend.domain.member.MemberService;
 import com.cinema.backend.domain.movie.MovieRepository;
 import com.cinema.backend.domain.movie.MovieService;
+import com.cinema.backend.domain.payment.PaymentRepository;
 import com.cinema.backend.domain.reservation.ReservationRepository;
 import com.cinema.backend.domain.reservation.ReservationSeatRepository;
 import com.cinema.backend.domain.reservation.ReservationService;
@@ -54,6 +57,7 @@ class ShowtimeConcurrencyTest {
 
     @Autowired private ReservationSeatRepository reservationSeatRepository;
     @Autowired private ReservationRepository reservationRepository;
+    @Autowired private PaymentRepository paymentRepository;
     @Autowired private ShowtimeRepository showtimeRepository;
     @Autowired private SeatRepository seatRepository;
     @Autowired private SeatGradeRepository seatGradeRepository;
@@ -68,6 +72,8 @@ class ShowtimeConcurrencyTest {
     void tearDown() {
 
         // 외래 키 순서대로 삭제 (자식 → 부모), ReservationConcurrencyTest와 같은 방식
+        // (결제가 예약을 참조하므로 예약보다 먼저 삭제)
+        paymentRepository.deleteAllInBatch();
         reservationSeatRepository.deleteAllInBatch();
         reservationRepository.deleteAllInBatch();
         showtimeRepository.deleteAllInBatch();

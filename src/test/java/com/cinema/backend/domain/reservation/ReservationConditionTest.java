@@ -8,6 +8,9 @@
  * -2026-10-31: 성공 테스트에 reservedAt(예매 일시) 채워짐 확인 1줄 추가 (예매 내역 조회 · 취소 API)
  * -2026-12-15: 온라인 예매에 이메일 인증 여부 검사(D-61 보완)가 추가됨에 따라,
  *              createOnlineReservation()을 호출하는 회원(memberEmail · otherEmail)을 생성 직후 인증 완료로 변경 [AI 초안]
+ * -2026-12-23: 7-1(결제 엔티티 · 온라인 예약 PENDING 전환)에 따라, 총액이 0보다 큰 온라인 예약은
+ *              생성 직후 CONFIRMED가 아니라 PENDING이므로 createOnlineReservation_success()의 상태 기대값과
+ *              @DisplayName을 수정(검증 의도인 좌석별 기준 가격 · 응답 구조 자체는 바뀌지 않음) [AI 초안]
  ***/
 package com.cinema.backend.domain.reservation;
 
@@ -106,14 +109,14 @@ class ReservationConditionTest {
     }
 
     @Test
-    @DisplayName("정상 예약: 기준 가격이 다른 좌석 2석을 예약하면 확정 상태로 저장되고 좌석별 가격이 등급 기준 가격과 같다")
+    @DisplayName("정상 예약: 기준 가격이 다른 좌석 2석을 예약하면 결제 대기 상태로 저장되고 좌석별 가격이 등급 기준 가격과 같다")
     void createOnlineReservation_success() {
 
         ReservationResponse response = reservationService.createOnlineReservation(
                 memberEmail, showtimeId, List.of(seatA1Id, seatB1Id));
 
         // 응답 DTO 검증: 상태 · 경로 · 상영 정보 · 좌석 목록 · 총액
-        assertThat(response.getReservationStatus()).isEqualTo(Reservation.ReservationStatus.CONFIRMED);
+        assertThat(response.getReservationStatus()).isEqualTo(Reservation.ReservationStatus.PENDING);
         assertThat(response.getChannel()).isEqualTo(Reservation.Channel.ONLINE);
         assertThat(response.getShowtimeId()).isEqualTo(showtimeId);
         assertThat(response.getMovieName()).isEqualTo("조건검사 테스트 영화");
@@ -133,7 +136,7 @@ class ReservationConditionTest {
 
         Reservation reservation = reservationRepository.findById(response.getId()).orElseThrow();
 
-        assertThat(reservation.getReservationStatus()).isEqualTo(Reservation.ReservationStatus.CONFIRMED);
+        assertThat(reservation.getReservationStatus()).isEqualTo(Reservation.ReservationStatus.PENDING);
         assertThat(reservation.getChannel()).isEqualTo(Reservation.Channel.ONLINE);
         assertThat(reservation.getMember().getEmail()).isEqualTo(memberEmail);
         assertThat(reservation.getShowtime().getId()).isEqualTo(showtimeId);
