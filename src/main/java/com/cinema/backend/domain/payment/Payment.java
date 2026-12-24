@@ -2,6 +2,7 @@
  * 결제 정보를 관리하는 엔티티 클래스
  * 작성이력
  * -2026-12-23: 파일 생성 및 작성
+ * -2026-12-24: failureMessage 필드에 길이 한도 추가
  ***/
 package com.cinema.backend.domain.payment;
 
@@ -80,6 +81,7 @@ public class Payment extends BaseEntity {
 
     private String failureCode;
 
+    @Column(length = 510)
     private String failureMessage;
 
     public enum Provider {
