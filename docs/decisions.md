@@ -1,6 +1,6 @@
 # Cinema 설계 결정 기록
 
-> 최초 작성: 2026-10-01 · 최종 수정: 2026-12-24
+> 최초 작성: 2026-10-01 · 최종 수정: 2026-12-25
 
 Cinema 개발 중 내린 설계 결정과 그 근거를 기록합니다.
 새 결정이 생기거나 기존 결정이 바뀌면 이 문서에 추가하고, 바뀐 결정은 지우지 않고 변경 내역을 남깁니다.
@@ -1044,6 +1044,12 @@ Cinema 개발 중 내린 설계 결정과 그 근거를 기록합니다.
   - **응답은 평평한 구조(A안)**: `ReservationResponse`에 `expiresAt`, 온라인 생성 전용 `OnlineReservationResponse`(상속)에 `orderId` · `orderName`("영화 이름: N매", 영화 이름 최대 50자라 토스페이먼츠 100자 이내). 기존 필드가 그대로라 5단계 예약 결과 화면이 깨지지 않음. 결제 금액은 `totalPrice`를 쓰고 따로 두지 않음(같은 값 두 필드는 어긋날 여지만 생김). 0원이면 결제 필드 모두 null(빈 문자열은 "값이 있는데 비어 있음"으로 읽힘). 감싸는 구조(`{ reservation, payment }`)는 프런트 결과 화면이 8단계까지 깨져 제외.
   - **리뷰에서 바로잡은 것**: ① 0원 분기에 `confirm()` 누락 → 0원 예약이 PENDING인 채 기한도 없어 만료 대상에서도 빠져 좌석이 영구히 묶일 뻔함 ② 이를 고치며 `confirm()`을 모든 온라인 예약 공통 위치에 둬 **유료 예약 전부가 409**(`holdForPayment()`의 PENDING 검사에 걸림) → 0원 분기 안으로 이동. ②는 `holdForPayment()`에 상태 검사를 넣어 둔 덕분에 조용히 넘어가지 않고 드러남. 그 밖에 `BaseEntity` 상속 누락, 금액 검사 누락, `setExpireTime` → 행동 이름, 예외 종류(400 → 500 · 409), enum 비교 `!=`.
   - 확인: Postman 16건(유료 PENDING · 주문 번호 · 기한 9 ~ 11분, 상세에 `expiresAt`, 매표소 2경로 CONFIRMED, 0원 CONFIRMED · 결제 필드 null, DB `payments`에 유료 1건만). 테스트 17개 추가(결제 엔티티 6, `holdForPayment` · 총액 7, 통합 4 — 0원은 상태 · null · **결제 0건**까지 확인해 위 두 버그를 각각 잡음), 기존 테스트 9곳 CONFIRMED → PENDING, 동시성 테스트 정리 순서 수정(troubleshooting 6번) — 전체 **370개**, CI 통과.
+- **7-3 진행 (2026-12-25, 커밋 전 — 승인 서비스 · API와 함께 커밋 예정)** [직접 구현]:
+  - `Payment` 상태 전이: `startConfirm(paymentKey)`(`READY → IN_PROGRESS`), `approve(approvedAt)`(`IN_PROGRESS → DONE`), `fail(코드, 메시지)`(`READY` · `IN_PROGRESS → FAILED`), `markNeedsCheck(사유)`(`IN_PROGRESS → NEEDS_CHECK`). `Reservation`과 같은 `validateTransition()`(허용 목록 + label 문구 409). 값 검사(400) → 상태 검사(409) 순서 — 요청 자체의 문제를 먼저 알림. `paymentKey`는 승인 성공이 아니라 `IN_PROGRESS`가 될 때 저장 — 결과를 모를 때 보상 취소 · 7-6 조회에 필요하므로. 취소(`DONE → CANCELED`)는 7-5, `NEEDS_CHECK` 해소는 7-6.
+  - 금액 대조 `matchesAmount(int)`(반환 `boolean`): 서비스에서 `getAmount() == amount`로 직접 비교하지 않는다. `amount`가 `Integer`라 상대도 `Integer`가 되면 `==`가 객체 비교가 되어 같은 금액도 거짓이 될 수 있다(-128 ~ 127 밖). 비교 규칙을 엔티티 한 곳에.
+  - **잠금 순서 규칙: 예약 → 결제**(승인 · 만료 · 취소 모두). 승인이 결제 → 예약, 만료 스케줄러가 예약 → 결제로 잠그면 교착 상태(상영 일정 → 상영관 순서를 고정한 D-44와 같은 원리).
+  - **결제는 잠그며 처음 읽는다**: 손님은 주문 번호만 보내므로 어느 예약을 잠글지 알려면 결제를 봐야 한다. 결제 엔티티를 먼저 조회하면 영속성 컨텍스트(1차 캐시)에 올라가, 예약 락을 기다리는 사이 다른 요청이 결제를 `IN_PROGRESS`로 바꿔도 이후 재조회가 같은 객체(옛 상태)를 돌려줘 멱등성 검사가 무너진다 → `findReservationIdByOrderId()`(JPQL로 `p.reservation.id`만 — 엔티티를 올리지 않음) → `ReservationRepository.findByIdForUpdate()` → `PaymentRepository.findByOrderIdForUpdate()` 순서.
+  - 리뷰에서 바로잡은 것: JPQL에 컬럼 이름(`reservationId`)을 써 앱 시작 실패 → 엔티티 필드 경로(`p.reservation.id`), `matchesAmount` 반환 `Boolean` → `boolean`, 검사 순서, 동작 이름.
 - **결제 흐름 학습 (12/20)**: ① 결제가 요청 · 인증 · 승인 세 단계인 이유(확정은 시크릿 키를 가진 서버만, 인증 후 10분 안에 승인하지 않으면 만료 — 인증 직후 창을 닫으면 서버는 인증 사실도 모르고 결제는 만료됨 → 좌석 반환이 필요한 이유) ② 주문 번호와 금액 위변조 방지 ③ 실패 · 시간 초과 · 동시성(만료와 승인 경쟁, 승인 후 DB 실패의 보상 취소, 취소마저 실패하면 기록을 남기고 상점관리자 등에서 사람이 처리).
 
 ---
@@ -1095,3 +1101,4 @@ Cinema 개발 중 내린 설계 결정과 그 근거를 기록합니다.
 | 2026-12-20 | 17장 신설(7단계: PG 결제). D-63 토스페이먼츠 결제위젯 + 서비스 행동 기준 PG 인터페이스(`provider` · `payment_key` 컬럼, 테스트 가짜 구현, 멀티 PG는 확장 — 포트원 · 스파이크 검토), D-64 예약 · 결제 상태 설계(온라인만 PENDING, 예약 1 : 결제 N, 결제 상태 6종, 승인은 짧은 트랜잭션 2개 + `IN_PROGRESS`(B안), 기한 10분 · 만료 스케줄러, 환불 먼저 → 취소, 멈춘 결제 정리, 웹훅 · ShedLock 확장) |
 | 2026-12-23 | D-64 보완: 7-1 구현 기록(`Payment` 엔티티 · 생성자에서 주문 번호 발급, 0원 온라인 예약 즉시 확정(A안), `holdForPayment()` · `getTotalPrice()`, 평평한 응답 구조(A안), 리뷰 수정 — 0원 미확정 · 유료 409, 테스트 370개) |
 | 2026-12-24 | D-63 보완: 7-2 구현 기록(PG 인터페이스 · 우리 기준 상태 번역, 예외 유형 REJECTED/UNKNOWN, 조회 404는 NOT_FOUND_PAYMENT만 없음, `RestClient` · Basic 인증 · 제한 시간, Boot 4 `spring-boot-starter-restclient`, 시크릿 키 자리표시자, 승인 시각 시간대 변환, 리뷰 수정, 테스트 397개). D-64 주문 번호 규칙을 공식 문서 기준으로 정정 |
+| 2026-12-25 | D-64 보완: 7-3 진행 기록(커밋 전) — `Payment` 상태 전이 · `matchesAmount`, 잠금 순서 예약 → 결제, 1차 캐시를 피하는 "id만 조회 → 예약 락 → 결제 락" 순서 |
