@@ -262,6 +262,7 @@ Cinema 개발 중 내린 설계 결정과 그 근거를 기록합니다.
   - 회원 PATCH는 `/api/members/**` 대신 실제 경로(`/*/nickname`, `/*/withdraw`)만 연다.
   - 존재하지 않는 경로도 규칙이 없으므로 403이 된다(경로 존재 여부를 노출하지 않음).
 - **검증 (2026-10-15)**: 권한 경계마다 "기준 바로 아래 역할 403 / 기준 역할 성공"을 Postman으로 확인했다. 리뷰 중 회원 일괄 수정(PUT `/api/members/*`)이 MANAGER로 잘못 작성된 것을 발견해 ADMIN으로 바로잡았다(MANAGER가 자기 role을 ADMIN으로 바꿀 수 있는 권한 상승 구멍).
+- **보완 (2026-12-30) — 세션을 만들지 않음(`SessionCreationPolicy.STATELESS`)**: 7-3 Postman 확인 중 Tomcat의 `SessionIdGeneratorBase` WARN(세션 ID 난수 생성기 첫 준비)이 토큰 없는 요청(401) 때 찍힌 것을 따라가 발견. 세션 정책 기본값(`IF_REQUIRED`)에서는 인증 실패 시 Spring Security가 "로그인 후 원래 요청으로 돌려보내기"용으로 요청을 세션에 저장해, **토큰 없이 보호된 API를 부를 때마다 세션이 생기고 `JSESSIONID` 쿠키가 발급**됐다(쓰이지 않는 세션이 기본 30분 메모리에 남고, 대량 요청 시 쌓임). 매 요청을 JWT로 인증하므로 세션이 필요 없어 STATELESS로 바꿈. 확인: 401 응답의 `Set-Cookie: JSESSIONID` 사라짐 · WARN 없음 (`d7604c0`, 7-3과 분리한 단독 커밋).
 
 ### D-35. 입력 오류는 400, 권한 위반은 403으로 처리
 
@@ -1050,7 +1051,7 @@ Cinema 개발 중 내린 설계 결정과 그 근거를 기록합니다.
   - **잠금 순서 규칙: 예약 → 결제**(승인 · 만료 · 취소 모두). 승인이 결제 → 예약, 만료 스케줄러가 예약 → 결제로 잠그면 교착 상태(상영 일정 → 상영관 순서를 고정한 D-44와 같은 원리).
   - **결제는 잠그며 처음 읽는다**: 손님은 주문 번호만 보내므로 어느 예약을 잠글지 알려면 결제를 봐야 한다. 결제 엔티티를 먼저 조회하면 영속성 컨텍스트(1차 캐시)에 올라가, 예약 락을 기다리는 사이 다른 요청이 결제를 `IN_PROGRESS`로 바꿔도 이후 재조회가 같은 객체(옛 상태)를 돌려줘 멱등성 검사가 무너진다 → `findReservationIdByOrderId()`(JPQL로 `p.reservation.id`만 — 엔티티를 올리지 않음) → `ReservationRepository.findByIdForUpdate()` → `PaymentRepository.findByOrderIdForUpdate()` 순서.
   - 리뷰에서 바로잡은 것: JPQL에 컬럼 이름(`reservationId`)을 써 앱 시작 실패 → 엔티티 필드 경로(`p.reservation.id`), `matchesAmount` 반환 `Boolean` → `boolean`, 검사 순서, 동작 이름.
-- **7-3 ③ 승인 서비스 (2026-12-29, 커밋 전 — API · 테스트와 함께 커밋 예정)** [직접 구현]:
+- **7-3 ③ 승인 서비스 (2026-12-29 작성, 12/30 커밋 `9399233`)** [직접 구현]:
   - **클래스를 둘로 나눔**: `PaymentTxService`(트랜잭션 단계 4개 — `prepareConfirm` · `completeConfirm` · `failConfirm` · `markNeedsCheck`, 각각 `@Transactional`, 모두 공통 `lockPayment()`(id 조회 → 예약 락 → 결제 락)로 시작) / `PaymentConfirmService`(`@Transactional` 없음 — 흐름 조립, PG 호출을 트랜잭션 밖에 둠). 이유: `@Transactional`은 프록시 방식이라 같은 클래스 안에서 부르는 메서드에는 적용되지 않는다. 한 클래스에 두면 트랜잭션 1 · 2가 나뉘지 않거나, PG 호출이 트랜잭션 안에 들어가 DB 연결과 예약 락을 최대 30초(읽기 제한 시간) 붙잡는다. `prepareConfirm`은 `READ_COMMITTED`(락 이후의 검사가 최신 커밋을 보도록, D-39와 같은 이유).
   - **결정 1 — `READY`가 아닌 결제는 409**: `DONE` "이미 완료된 결제", `IN_PROGRESS` "결제를 처리하고 있습니다"는 문구를 따로, 그 밖(`FAILED` · `CANCELED` · `NEEDS_CHECK`)은 하나로 거절(허용 목록 밖은 모두 거절). 검사 순서는 본인 → 결제 상태 → 예약 상태 · 기한 → 금액 — 상태 검사를 먼저 해야 실패한 결제에 금액을 틀리게 보낸 요청이 409가 아니라 400으로 나가지 않는다.
   - **결정 2 — 금액 불일치는 상태를 바꾸지 않고 400** (12/20 "`FAILED`로 거절"을 정정): WARN 로그(주문 번호 · 저장 금액 · 요청 금액, 결제 키는 남기지 않음). 승인 전이라 돈이 오가지 않았고, 브라우저에서 온 값 하나로 결제 기록을 바꾸지 않는다 — 정상 금액으로 다시 승인하면 그대로 진행된다.
@@ -1059,6 +1060,18 @@ Cinema 개발 중 내린 설계 결정과 그 근거를 기록합니다.
   - 예외 구분: 없는 주문 번호는 400, 예약 · 결제 잠금 결과가 없으면 데이터 이상이라 500(`IllegalStateException`). `PaymentPendingException`의 처리기 · HTTP 상태와 보상 실패 응답 코드는 ④에서 정함.
   - `ReservationService`: 결제 생성 시 `Payment.Provider.TOSS` → `paymentGateway.provider()`(PG를 바꿔도 서비스 그대로, D-63).
   - 리뷰에서 바로잡은 것: ① 승인 시각을 `LocalDateTime.now()`로 저장(PG 결과 변수가 `try` 안) → `try` 위에서 선언하고 `result.approvedAt()` ② `catch` 안 `switch` → `if` + 마지막 줄 `throw`(빠져나가는 길이 없어야 `result`의 확정 대입 컴파일 오류가 나지 않음) ③ 보상 취소 성공 후 결제 상태 미기록 ④ 로그에 `e.getMessage()`를 넣어 스택 트레이스가 사라짐 → 예외 객체를 마지막 인자로, 취소 실패 로그가 원래 예외를 남기던 것 ⑤ 다시 던질 때 원인 `e.getCause()` → `e` ⑥ **`failConfirm`이 취소와 같은 `try`, 이어서 취소 `try` 밖에 있어 취소 실패 시에도 "COMPENSATED"로 기록될 수 있었음**(돈은 못 돌려줬는데 DB에서 확인 단서가 사라지는 경우) → 취소 성공 경로 안으로 ⑦ `Optional.get()` → `orElseThrow`, 상태 검사를 `!= READY`로.
+- **7-3 ④ API · ⑤ 테스트 — 7-3 완료 (2026-12-30, `9399233` · 테스트 `5188dff`)**:
+  - `POST /api/payments/confirm`(`PaymentController`, `CUSTOMER` 이상): 요청 `PaymentConfirmRequest`(`paymentKey` · `orderId` `@NotBlank`, `amount`는 `Integer` + `@NotNull` · `@Positive` — 서비스가 `int`라 null이 오면 언박싱에서 500이 되므로 입력 검사로 400), 회원은 `@AuthenticationPrincipal`로만. 성공은 **200 + `ReservationResponse`**(새 자원 생성이 아니라 기존 예약 확정이라 201 아님).
+  - **결과 불명은 503**(`PaymentPendingException`): 202(접수됨)도 검토했으나, 2xx면 프론트엔드가 성공 응답 안에서 "예매 정보"와 "안내 문구"를 다시 구분해야 하고 **확정되지 않은 결제가 성공처럼 보인다**. 2xx = 예매 완료, 그 밖 = 문구 + 예매 내역 안내로 단순하게. 다시 시도해도 결제가 `IN_PROGRESS`라 409로 막혀 두 번 승인되지 않는다.
+  - **보상 취소 후 응답은 500 + 안내 문구**(`PaymentProcessingException`): `IllegalStateException`은 전용 처리기가 없어 일반 500("서버 내부 오류")으로 나가 안내가 사라짐. `IllegalStateException` 처리기를 만들면 라이브러리 예외의 내부 메시지까지 노출되므로(10단계 보류인 `IllegalArgumentException` 처리기와 같은 위험) 전용 예외로. 처리기는 ERROR 로그를 다시 남기지 않음(조립 클래스가 원인과 함께 이미 기록 — 같은 사고가 두 번 찍히지 않게). 데이터 이상(`lockPayment()`의 `IllegalStateException`)은 일반 500 그대로.
+  - 이메일 인증 검사는 넣지 않음: 온라인 예약 생성에서 이미 검사했고, 승인은 그 예약의 다음 단계.
+  - PG 거절은 INFO 로그(주문 번호 · 코드, 결제 키 제외) — 평범한 실패라 WARN이 아니지만, 없으면 "결제가 안 됐다" 문의에 서버 로그 단서가 없음.
+  - `IN_PROGRESS` 409 문구를 "결제를 처리하고 있습니다. 잠시 후 예매 내역을 확인해 주세요."로(위 결정 1의 문구와 코드 일치).
+  - Postman(실패 경로 10건, 9번은 토스 테스트 서버 실제 호출 — 가짜 결제 키로 `NOT_FOUND_PAYMENT` 거절 → `FAILED` · `failure_code` 저장 확인). 실제 승인 성공 · 보상 취소는 결제창이 필요해 7-7.
+  - **테스트용 가짜 PG**(`FakePaymentGateway`, D-63 결정 4): 결과를 테스트가 정함(승인 · 승인 시각 null · 상태 이상 · 거절 · 결과 불명 · 취소 실패), 호출 횟수 · 인자 기록, `reset()`. **공통 `TestcontainersConfiguration`에 `@Primary` 빈으로 등록** — 테스트마다 따로 등록하면 빈 구성이 달라 스프링 컨텍스트와 MySQL 컨테이너가 하나씩 더 뜬다(메모리 부족으로 테스트 JVM이 죽었던 troubleshooting 4번 위험). 그 결과 기존 통합 테스트도 실제 PG 빈을 더 이상 쓰지 않음. 하나를 함께 쓰므로 각 테스트 시작 시 `reset()`.
+  - **승인 흐름 테스트는 `@Transactional` 없이**: 테스트 트랜잭션으로 감싸면 서비스 안의 트랜잭션 1 · 2와 보상 처리가 하나로 합쳐져 "트랜잭션 2가 롤백돼도 1의 `IN_PROGRESS`는 남는다"를 확인할 수 없다. `@AfterEach`에서 `payments`부터 직접 삭제(troubleshooting 6번). 결과 확인은 잠금 없는 조회로 — 잠금 조회(`…ForUpdate`)는 트랜잭션 밖에서 "No active transaction" 오류, 읽기만 하는 검증에는 잠금이 필요 없다.
+  - 보상 취소는 "승인인데 승인 시각 null" 응답으로 유도(트랜잭션 2의 `approve()`가 예외) — 운영 코드 수정 · mock 없이 실제 흐름으로.
+  - `PaymentConfirmTest` 14개(승인 성공 — PG가 받은 결제 키 · 주문 번호 · 금액까지, 거절, 결과 불명, 상태 이상, 보상 성공 — 멱등 키 · 같은 결제 키 · 예약 PENDING, 보상 실패, 금액 위변조 · 다른 회원 · 없는 주문은 PG 호출 0회, 재승인 409 3종은 PG 전체 1회, 기한 지남 · 예약 취소 후 승인), 입력 검사 6개, 처리기 2개 → **테스트 419개**. 의도적 실패 확인: 보상 성공 뒤 `failConfirm`을 빼면 그 단언만 실패.
 - **결제 흐름 학습 (12/20)**: ① 결제가 요청 · 인증 · 승인 세 단계인 이유(확정은 시크릿 키를 가진 서버만, 인증 후 10분 안에 승인하지 않으면 만료 — 인증 직후 창을 닫으면 서버는 인증 사실도 모르고 결제는 만료됨 → 좌석 반환이 필요한 이유) ② 주문 번호와 금액 위변조 방지 ③ 실패 · 시간 초과 · 동시성(만료와 승인 경쟁, 승인 후 DB 실패의 보상 취소, 취소마저 실패하면 기록을 남기고 상점관리자 등에서 사람이 처리).
 
 ---
@@ -1112,3 +1125,4 @@ Cinema 개발 중 내린 설계 결정과 그 근거를 기록합니다.
 | 2026-12-24 | D-63 보완: 7-2 구현 기록(PG 인터페이스 · 우리 기준 상태 번역, 예외 유형 REJECTED/UNKNOWN, 조회 404는 NOT_FOUND_PAYMENT만 없음, `RestClient` · Basic 인증 · 제한 시간, Boot 4 `spring-boot-starter-restclient`, 시크릿 키 자리표시자, 승인 시각 시간대 변환, 리뷰 수정, 테스트 397개). D-64 주문 번호 규칙을 공식 문서 기준으로 정정 |
 | 2026-12-25 | D-64 보완: 7-3 진행 기록(커밋 전) — `Payment` 상태 전이 · `matchesAmount`, 잠금 순서 예약 → 결제, 1차 캐시를 피하는 "id만 조회 → 예약 락 → 결제 락" 순서 |
 | 2026-12-29 | D-64 보완: 7-3 ③ 승인 서비스(커밋 전) — 트랜잭션 클래스 · 조립 클래스 분리 이유, 결정 3개(`READY` 아니면 409, 금액 불일치는 상태 유지 400 — 12/20 안 정정, 결과 불명은 `IN_PROGRESS` 유지), 보상 취소 순서, 리뷰 수정 7건 |
+| 2026-12-30 | D-64 보완: 7-3 완료 — 승인 API(200, 결과 불명 503 · 보상 후 500 전용 예외 — 202 · `IllegalStateException` 처리기를 택하지 않은 이유), 가짜 PG 공통 등록 · 트랜잭션 없는 흐름 테스트, 테스트 419개. D-34 보완: 세션 STATELESS(401마다 세션 생성되던 문제) |
