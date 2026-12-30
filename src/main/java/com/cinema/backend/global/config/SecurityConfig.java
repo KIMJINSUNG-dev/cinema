@@ -28,6 +28,8 @@
  *              -POST /api/members/myinfo/recovery-email/confirm
  *              -DELETE /api/members/myinfo/recovery-email
  * -2026-12-18: 아이디 찾기 요청(POST /api/auths/find-email) permitAll 추가.
+ * -2026-12-30: 세션 생성/사용을 막기 위해 filterChain() 메서드 http session설정에
+ *              SessionCreationPolicy.STATELESS 추가
  ***/
 package com.cinema.backend.global.config;
 
@@ -41,6 +43,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.security.access.hierarchicalroles.RoleHierarchy;
 import org.springframework.security.access.hierarchicalroles.RoleHierarchyImpl;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.web.SecurityFilterChain;
@@ -71,6 +74,9 @@ public class SecurityConfig {
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
 
         http
+                .sessionManagement(session -> session
+                        .sessionCreationPolicy(SessionCreationPolicy.STATELESS)
+                )
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(
