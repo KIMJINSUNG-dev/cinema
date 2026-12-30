@@ -9,6 +9,7 @@
  *              핸들러(D-53) 테스트 추가
  * -2026-12-10: MailException 핸들러(D-61) 테스트 추가 [AI 초안]
  * -2026-12-15: ForbiddenException 핸들러(D-61 보완) 테스트 추가 [AI 초안]
+ * -2026-12-30: PaymentPendingException, PaymentProcessingException 핸들러(7-3 ④) 테스트 추가 [AI 초안]
  ***/
 package com.cinema.backend.global.exception;
 
@@ -124,6 +125,32 @@ public class GlobalExceptionHandlerTest {
                 globalExceptionHandler.handleForbiddenException(new ForbiddenException(message));
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(response.getBody()).isEqualTo(message);
+    }
+
+    @Test
+    @DisplayName("PaymentPendingException은 503 및 예외 메시지 그대로 반환")
+    public void handlePaymentPendingExceptionTest() {
+
+        String message = "결제 결과를 확인하고 있습니다. 잠시 후 예매 내역에서 확인해 주세요.";
+
+        ResponseEntity<String> response =
+                globalExceptionHandler.handlePaymentPendingException(new PaymentPendingException(message));
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+        assertThat(response.getBody()).isEqualTo(message);
+    }
+
+    @Test
+    @DisplayName("PaymentProcessingException은 500 및 예외 메시지 그대로 반환")
+    public void handlePaymentProcessingExceptionTest() {
+
+        String message = "결제 처리 중 오류가 발생했습니다. 잠시 후 예매 내역을 확인해 주세요.";
+
+        ResponseEntity<String> response =
+                globalExceptionHandler.handlePaymentProcessingException(new PaymentProcessingException(message));
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
         assertThat(response.getBody()).isEqualTo(message);
     }
 
