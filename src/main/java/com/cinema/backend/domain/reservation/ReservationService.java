@@ -24,6 +24,8 @@
  * -2026-12-23: createReservation()을 confirm 후 ReservationResponse를 직접 반환하는 방식에서
  *              confirm 없이 Reservation만 반환하고 확정은 예약 경로 진입 메서드에서 수행하는 방식으로 리워크,
  *              온라인 예약은 OnlineReservationResponse/매표소 예약은 ReservationResponse를 반환하도록 작업
+ * -2026-12-29: createOnlineReservation()의 결제 객체 생성 과정에서 하드코딩되어있던 Payment.Provider.TOSS를
+ *              PG 변경 시 자동 반영되도록 paymentGateway.provider()로 수정
  *
  ***/
 package com.cinema.backend.domain.reservation;
@@ -32,6 +34,7 @@ import com.cinema.backend.domain.member.Member;
 import com.cinema.backend.domain.member.MemberRepository;
 import com.cinema.backend.domain.payment.Payment;
 import com.cinema.backend.domain.payment.PaymentRepository;
+import com.cinema.backend.domain.payment.gateway.PaymentGateway;
 import com.cinema.backend.domain.reservation.dto.OnlineReservationResponse;
 import com.cinema.backend.domain.reservation.dto.ReservationResponse;
 import com.cinema.backend.domain.screen.Seat;
@@ -65,6 +68,7 @@ public class ReservationService {
     private final SeatRepository seatRepository;
     private final ReservationSeatRepository reservationSeatRepository;
     private final PaymentRepository paymentRepository;
+    private final PaymentGateway paymentGateway;
 
     @Value("${cinema.reservation.max-reservation-seat-count}")
     private int maxReservationSeatCount;
@@ -110,7 +114,7 @@ public class ReservationService {
 
         reservation.holdForPayment(LocalDateTime.now().plusMinutes(paymentHoldMinutes));
 
-        Payment payment = Payment.ready(reservation, Payment.Provider.TOSS, totalPrice);
+        Payment payment = Payment.ready(reservation, paymentGateway.provider(), totalPrice);
         paymentRepository.save(payment);
 
         return new OnlineReservationResponse(reservation, payment);

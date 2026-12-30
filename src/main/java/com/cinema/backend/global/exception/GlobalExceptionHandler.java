@@ -18,6 +18,7 @@
  * -2026-12-09: MethodArgumentNotValidException 핸들러 추가
  * -2026-12-10: MailException 핸들러 추가
  * -2026-12-15: ForbiddenException 핸들러 추가
+ * -2026-12-30: PaymentPendingException, PaymentProcessingException 핸들러 추가
  ***/
 package com.cinema.backend.global.exception;
 
@@ -135,6 +136,18 @@ public class GlobalExceptionHandler {
     public ResponseEntity<String> handleForbiddenException(ForbiddenException e) {
 
         return ResponseEntity.status(HttpStatus.FORBIDDEN).body(e.getMessage());
+    }
+
+    @ExceptionHandler(PaymentPendingException.class)
+    public ResponseEntity<String> handlePaymentPendingException(PaymentPendingException e) {
+
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(e.getMessage());
+    }
+
+    @ExceptionHandler(PaymentProcessingException.class)
+    public ResponseEntity<String> handlePaymentProcessingException(PaymentProcessingException e) {
+
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(e.getMessage());
     }
 
     @ExceptionHandler(Exception.class)

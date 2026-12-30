@@ -3,17 +3,23 @@
  * 작성이력
  * -2026-12-23: 파일 생성 및 작성
  * -2026-12-24: failureMessage 필드에 길이 한도 추가
+ * -2026-12-25: 상태 변환 메서드 startConfirm(), approve(), fail(), markNeedsCheck() 및
+ *              공통 검증 메서드 validateTransition() 추가,
+ *              금액 대조 메서드 matchesAmount() 추가
  ***/
 package com.cinema.backend.domain.payment;
 
 import com.cinema.backend.domain.reservation.Reservation;
 import com.cinema.backend.global.common.BaseEntity;
+import com.cinema.backend.global.exception.ConflictException;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
+import java.util.EnumSet;
+import java.util.Set;
 import java.util.UUID;
 
 @Entity
@@ -133,5 +139,67 @@ public class Payment extends BaseEntity {
 
             return label;
         }
+    }
+
+    public void startConfirm(String paymentKey) {
+
+        if (paymentKey == null || paymentKey.isBlank()) {
+
+            throw new IllegalArgumentException("결제 키는 비워둘 수 없습니다.");
+        }
+
+        validateTransition("승인 요청", EnumSet.of(PaymentStatus.READY));
+
+        this.paymentKey = paymentKey;
+        this.paymentStatus = PaymentStatus.IN_PROGRESS;
+    }
+
+    public void approve(LocalDateTime approvedAt) {
+
+        if (approvedAt == null) {
+
+            throw new IllegalArgumentException("승인 시각은 비워둘 수 없습니다.");
+        }
+
+        validateTransition("승인", EnumSet.of(PaymentStatus.IN_PROGRESS));
+
+        this.approvedAt = approvedAt;
+        this.paymentStatus = PaymentStatus.DONE;
+    }
+
+    public void fail(String failureCode, String failureMessage) {
+
+        validateTransition("실패 처리", EnumSet.of(PaymentStatus.READY, PaymentStatus.IN_PROGRESS));
+
+        this.failureCode = failureCode;
+        this.failureMessage = failureMessage;
+        this.paymentStatus = PaymentStatus.FAILED;
+    }
+
+    public void markNeedsCheck(String reason) {
+
+        validateTransition("확인 필요 표시", EnumSet.of(PaymentStatus.IN_PROGRESS));
+
+        this.failureMessage = reason;
+        this.paymentStatus = PaymentStatus.NEEDS_CHECK;
+    }
+
+    private void validateTransition(String action, Set<PaymentStatus> allowedFrom) {
+
+        if (!allowedFrom.contains(this.paymentStatus)) {
+
+            throw new ConflictException(
+                    String.format(
+                            "%s 상태의 결제는 %s할 수 없습니다.",
+                            this.paymentStatus.getLabel(),
+                            action
+                    )
+            );
+        }
+    }
+
+    public boolean matchesAmount(int amount) {
+
+        return this.amount.intValue() == amount;
     }
 }

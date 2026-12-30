@@ -28,6 +28,7 @@
  *              -POST /api/members/myinfo/recovery-email/confirm
  *              -DELETE /api/members/myinfo/recovery-email
  * -2026-12-18: 아이디 찾기 요청(POST /api/auths/find-email) permitAll 추가.
+ * -2026-12-30: 결제 요청(POST /api/payments/confirm) 경로를 hasAnyRole("CUSTOMER")로 추가
  * -2026-12-30: 세션 생성/사용을 막기 위해 filterChain() 메서드 http session설정에
  *              SessionCreationPolicy.STATELESS 추가
  ***/
@@ -111,7 +112,8 @@ public class SecurityConfig {
                                 "/api/members/myinfo/email-verification/confirm",
                                 "/api/members/myinfo/email-verification",
                                 "/api/members/myinfo/recovery-email",
-                                "/api/members/myinfo/recovery-email/confirm"
+                                "/api/members/myinfo/recovery-email/confirm",
+                                "/api/payments/confirm"
                         ).hasAnyRole("CUSTOMER")
                         .requestMatchers(
                                 HttpMethod.DELETE,
