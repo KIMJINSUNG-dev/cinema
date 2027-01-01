@@ -5,6 +5,7 @@
  * -2026-12-25: 결제 승인을 위한 메서드 작성
  *              -findReservationIdByOrderId()
  *              -findByOrderIdForUpdate()
+ * -2027-01-01: 만료된 예약 처리를 위한 findByReservationIdForUpdate() 메서드 작성
  ***/
 package com.cinema.backend.domain.payment;
 
@@ -14,6 +15,7 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.List;
 import java.util.Optional;
 
 public interface PaymentRepository extends JpaRepository<Payment, Long> {
@@ -25,4 +27,8 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select p from Payment p where p.orderId = :orderId")
     Optional<Payment> findByOrderIdForUpdate(@Param("orderId") String orderId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select p from Payment p where p.reservation.id = :reservationId")
+    List<Payment> findByReservationIdForUpdate(@Param("reservationId") Long reservationId);
 }
