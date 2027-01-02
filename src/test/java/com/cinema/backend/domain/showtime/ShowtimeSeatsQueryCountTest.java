@@ -8,6 +8,8 @@
  * 이후 변경으로 N+1이 생기지 않도록 막는다.
  * -2026-12-15: 온라인 예매에 이메일 인증 여부 검사(D-61 보완)가 추가됨에 따라, 예약에 쓰는 두 회원을
  *              생성 직후 인증 완료로 변경(측정 전 준비 단계에서 처리해 기대 쿼리 수는 그대로임) [AI 초안]
+ * -2027-01-02: 7-5(예매 취소 시 환불, D-64)에 따라 취소 호출을 ReservationService의 옛 메서드에서
+ *              ReservationCancelService의 같은 이름 메서드로 이관(측정 전 준비 단계라 기대 쿼리 수는 그대로임) [AI 초안]
  ***/
 package com.cinema.backend.domain.showtime;
 
@@ -16,6 +18,7 @@ import com.cinema.backend.domain.member.Member;
 import com.cinema.backend.domain.member.MemberRepository;
 import com.cinema.backend.domain.member.MemberService;
 import com.cinema.backend.domain.movie.MovieService;
+import com.cinema.backend.domain.reservation.ReservationCancelService;
 import com.cinema.backend.domain.reservation.ReservationService;
 import com.cinema.backend.domain.screen.ScreenService;
 import com.cinema.backend.domain.screen.SeatGradeService;
@@ -68,6 +71,9 @@ class ShowtimeSeatsQueryCountTest {
     private ReservationService reservationService;
 
     @Autowired
+    private ReservationCancelService reservationCancelService;
+
+    @Autowired
     private EntityManager entityManager;
 
     @Test
@@ -95,7 +101,7 @@ class ShowtimeSeatsQueryCountTest {
         reservationService.createOnlineReservation("ssq1-a@test.com", showtimeId, List.of(seatA1Id));
         Long canceledReservationId = reservationService.createOnlineReservation(
                 "ssq1-b@test.com", showtimeId, List.of(seatA2Id)).getId();
-        reservationService.cancelMyReservation("ssq1-b@test.com", canceledReservationId);
+        reservationCancelService.cancelMyReservation("ssq1-b@test.com", canceledReservationId);
 
         // 영속성 컨텍스트에 남아있는 엔티티 때문에 지연 로딩 쿼리가 생략되는 것을 막기 위해,
         // 측정 전 flush() + clear()로 영속성 컨텍스트를 비운다.

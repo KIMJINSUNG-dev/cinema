@@ -11,6 +11,9 @@
  * -2026-12-30: 파일 생성 및 작성
  * -2026-12-30: 리뷰 반영 — 1번(승인 성공)에서 PG가 받은 paymentKey · orderId · amount 확인 추가,
  *              5번(보상 취소 성공)에서 cancel이 받은 paymentKey 확인 추가
+ * -2027-01-02: 7-5(예매 취소 시 환불, D-64)에 따라 취소 호출을 ReservationService의 옛 메서드에서
+ *              ReservationCancelService의 같은 이름 메서드로 이관. 취소 시 READY 결제가 FAILED가 되므로
+ *              '예약을 취소한 뒤 승인'의 기대 문구를 결제 상태 검사의 문구(처리할 수 없는 결제)로 수정 [AI 초안]
  ***/
 package com.cinema.backend.domain.payment;
 
@@ -23,6 +26,7 @@ import com.cinema.backend.domain.movie.MovieService;
 import com.cinema.backend.domain.payment.gateway.FakePaymentGateway;
 import com.cinema.backend.domain.payment.gateway.PgPaymentStatus;
 import com.cinema.backend.domain.reservation.Reservation;
+import com.cinema.backend.domain.reservation.ReservationCancelService;
 import com.cinema.backend.domain.reservation.ReservationRepository;
 import com.cinema.backend.domain.reservation.ReservationSeatRepository;
 import com.cinema.backend.domain.reservation.ReservationService;
@@ -62,6 +66,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class PaymentConfirmTest {
 
     @Autowired private ReservationService reservationService;
+    @Autowired private ReservationCancelService reservationCancelService;
     @Autowired private PaymentConfirmService paymentConfirmService;
     @Autowired private FakePaymentGateway fakePaymentGateway;
     @Autowired private JdbcTemplate jdbcTemplate;
@@ -365,15 +370,15 @@ class PaymentConfirmTest {
     }
 
     @Test
-    @DisplayName("예약을 취소한 뒤 승인 → ConflictException(결제 기한), PG confirm 호출 없음")
+    @DisplayName("예약을 취소한 뒤 승인 → ConflictException(처리할 수 없는 결제), PG confirm 호출 없음")
     void confirm_afterReservationCanceled_rejectsAsConflictWithoutCallingGateway() {
 
-        reservationService.cancelMyReservation(ownerEmail, reservationId);
+        reservationCancelService.cancelMyReservation(ownerEmail, reservationId);
 
         assertThatThrownBy(() ->
                 paymentConfirmService.confirm(ownerEmail, orderId, "payment-key-14", amount))
                 .isInstanceOf(ConflictException.class)
-                .hasMessage("결제 기한이 지났습니다. 다시 예매해 주세요.");
+                .hasMessage("처리할 수 없는 결제입니다.");
 
         assertThat(fakePaymentGateway.getConfirmCallCount()).isZero();
     }

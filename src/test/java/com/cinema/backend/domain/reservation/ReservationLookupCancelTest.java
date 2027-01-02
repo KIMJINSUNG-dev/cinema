@@ -9,6 +9,8 @@
  * -2026-12-23: 7-1(결제 엔티티 · 온라인 예약 PENDING 전환)에 따라, 총액이 0보다 큰 온라인 예약은
  *              생성 직후 CONFIRMED가 아니라 PENDING이므로 조회 · 취소 전후 상태 기대값을 수정
  *              (검증 의도인 조회 응답 구조 · 소유권 · 취소 마감 거부 자체는 바뀌지 않음) [AI 초안]
+ * -2027-01-02: 7-5(예매 취소 시 환불, D-64)에 따라 취소 호출을 ReservationService의 옛 메서드에서
+ *              ReservationCancelService의 같은 이름 메서드로 이관(기대 결과는 그대로임) [AI 초안]
  *
  * 1번(최신순 정렬) 테스트: 같은 트랜잭션 안에서 연속으로 예약을 생성하면 예매 일시(createdAt)가
  * 같은 값으로 저장될 수 있어(D-37 규칙 3이 과거 시각 검증에 2099년을 쓰는 것과 같은 이유로,
@@ -60,6 +62,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class ReservationLookupCancelTest {
 
     @Autowired private ReservationService reservationService;
+    @Autowired private ReservationCancelService reservationCancelService;
     @Autowired private ReservationRepository reservationRepository;
     @Autowired private ReservationSeatRepository reservationSeatRepository;
     @Autowired private MovieService movieService;
@@ -121,7 +124,7 @@ class ReservationLookupCancelTest {
         setCreatedAt(res3Id, LocalDateTime.of(2099, 1, 1, 0, 0, 3));
         entityManager.clear();
 
-        reservationService.cancelMyReservation(ownerEmail, res2Id);
+        reservationCancelService.cancelMyReservation(ownerEmail, res2Id);
 
         // 컨트롤러의 @PageableDefault(createdAt desc)가 실제로 전달하는 정렬을 서비스 테스트에서 직접 지정
         Page<ReservationResponse> page = reservationService.findMyReservations(
@@ -172,7 +175,7 @@ class ReservationLookupCancelTest {
         Long resId = reservationService.createOnlineReservation(
                 ownerEmail, showtimeId, List.of(seatId)).getId();
 
-        ReservationResponse response = reservationService.cancelMyReservation(ownerEmail, resId);
+        ReservationResponse response = reservationCancelService.cancelMyReservation(ownerEmail, resId);
 
         assertThat(response.getReservationStatus()).isEqualTo(Reservation.ReservationStatus.CANCELED);
         assertThat(reservationSeatRepository.countByShowtimeIdAndSeatIdAndActiveTrue(showtimeId, seatId)).isZero();
@@ -190,7 +193,7 @@ class ReservationLookupCancelTest {
         Long resId = reservationService.createOnlineReservation(
                 otherEmail, showtimeId, List.of(seatId)).getId();
 
-        assertThatThrownBy(() -> reservationService.cancelMyReservation(ownerEmail, resId))
+        assertThatThrownBy(() -> reservationCancelService.cancelMyReservation(ownerEmail, resId))
                 .isInstanceOf(AccessDeniedException.class)
                 .hasMessageContaining("권한이 없습니다.");
 
@@ -205,9 +208,9 @@ class ReservationLookupCancelTest {
         Long seatId = createSeat("A", 1);
         Long resId = reservationService.createOnlineReservation(
                 ownerEmail, showtimeId, List.of(seatId)).getId();
-        reservationService.cancelMyReservation(ownerEmail, resId);
+        reservationCancelService.cancelMyReservation(ownerEmail, resId);
 
-        assertThatThrownBy(() -> reservationService.cancelMyReservation(ownerEmail, resId))
+        assertThatThrownBy(() -> reservationCancelService.cancelMyReservation(ownerEmail, resId))
                 .isInstanceOf(ConflictException.class)
                 .hasMessageContaining("취소 상태의 예약은 취소할 수 없습니다.");
     }
@@ -221,7 +224,7 @@ class ReservationLookupCancelTest {
         Long resId = reservationService.createOnlineReservation(
                 ownerEmail, soonShowtimeId, List.of(seatId)).getId();
 
-        assertThatThrownBy(() -> reservationService.cancelMyReservation(ownerEmail, resId))
+        assertThatThrownBy(() -> reservationCancelService.cancelMyReservation(ownerEmail, resId))
                 .isInstanceOf(ConflictException.class)
                 .hasMessageContaining("취소 가능 시간이 지난 예약입니다.");
 
@@ -292,7 +295,7 @@ class ReservationLookupCancelTest {
         Long resId = reservationService.createOnlineReservation(
                 otherEmail, showtimeId, List.of(seatId)).getId();
 
-        ReservationResponse response = reservationService.cancelReservation(resId);
+        ReservationResponse response = reservationCancelService.cancelReservation(resId);
 
         assertThat(response.getReservationStatus()).isEqualTo(Reservation.ReservationStatus.CANCELED);
         assertThat(reservationSeatRepository.countByShowtimeIdAndSeatIdAndActiveTrue(showtimeId, seatId)).isZero();
@@ -307,7 +310,7 @@ class ReservationLookupCancelTest {
         Long resId = reservationService.createOnlineReservation(
                 otherEmail, soonShowtimeId, List.of(seatId)).getId();
 
-        assertThatThrownBy(() -> reservationService.cancelReservation(resId))
+        assertThatThrownBy(() -> reservationCancelService.cancelReservation(resId))
                 .isInstanceOf(ConflictException.class)
                 .hasMessageContaining("취소 가능 시간이 지난 예약입니다.");
     }

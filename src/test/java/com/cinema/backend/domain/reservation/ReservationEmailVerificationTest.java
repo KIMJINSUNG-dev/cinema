@@ -8,6 +8,8 @@
  * -2026-12-23: 7-1(결제 엔티티 · 온라인 예약 PENDING 전환)에 따라, 총액이 0보다 큰 온라인 예약은
  *              생성 직후 CONFIRMED가 아니라 PENDING이므로 두 성공 시나리오의 상태 기대값 수정
  *              (매표소 경로는 그대로 즉시 CONFIRMED라 변경하지 않음) [AI 초안]
+ * -2027-01-02: 7-5(예매 취소 시 환불, D-64)에 따라 취소 호출을 ReservationService의 옛 메서드에서
+ *              ReservationCancelService의 같은 이름 메서드로 이관(기대 결과는 그대로임) [AI 초안]
  ***/
 package com.cinema.backend.domain.reservation;
 
@@ -44,6 +46,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class ReservationEmailVerificationTest {
 
     @Autowired private ReservationService reservationService;
+    @Autowired private ReservationCancelService reservationCancelService;
     @Autowired private ReservationRepository reservationRepository;
     @Autowired private ReservationSeatRepository reservationSeatRepository;
     @Autowired private MovieService movieService;
@@ -119,7 +122,7 @@ class ReservationEmailVerificationTest {
         Long resId = reservationService.createBoxOfficeMemberReservation(
                 staffEmail, unverifiedMemberId, showtimeId, List.of(seatId)).getId();
 
-        assertThatThrownBy(() -> reservationService.cancelMyReservation(unverifiedEmail, resId))
+        assertThatThrownBy(() -> reservationCancelService.cancelMyReservation(unverifiedEmail, resId))
                 .isInstanceOf(ForbiddenException.class)
                 .hasMessage("이메일 인증 후 취소할 수 있습니다.");
 
@@ -137,7 +140,7 @@ class ReservationEmailVerificationTest {
 
         // 소유권 검사까지 갔다면 AccessDeniedException("권한이 없습니다.")가 나야 하지만,
         // 이메일 인증 검사가 더 먼저이므로 ForbiddenException이 발생해야 한다
-        assertThatThrownBy(() -> reservationService.cancelMyReservation(unverifiedEmail, othersResId))
+        assertThatThrownBy(() -> reservationCancelService.cancelMyReservation(unverifiedEmail, othersResId))
                 .isInstanceOf(ForbiddenException.class)
                 .hasMessage("이메일 인증 후 취소할 수 있습니다.");
     }

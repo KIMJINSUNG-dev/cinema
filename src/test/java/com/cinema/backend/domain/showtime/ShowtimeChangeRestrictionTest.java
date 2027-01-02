@@ -4,6 +4,8 @@
  * -2026-11-01: 파일 생성 및 작성 (ShowtimeOverlapTest.java · ReservationConditionTest.java 구조 참고)
  * -2026-12-15: 온라인 예매에 이메일 인증 여부 검사(D-61 보완)가 추가됨에 따라, memberEmail을 생성 직후
  *              인증 완료로 변경. staffEmail은 현장 판매(매표소)에만 쓰이므로 변경하지 않음 [AI 초안]
+ * -2027-01-02: 7-5(예매 취소 시 환불, D-64)에 따라 취소 호출을 ReservationService의 옛 메서드에서
+ *              ReservationCancelService의 같은 이름 메서드로 이관(기대 결과는 그대로임) [AI 초안]
  ***/
 package com.cinema.backend.domain.showtime;
 
@@ -12,6 +14,7 @@ import com.cinema.backend.domain.member.Member;
 import com.cinema.backend.domain.member.MemberRepository;
 import com.cinema.backend.domain.member.MemberService;
 import com.cinema.backend.domain.movie.MovieService;
+import com.cinema.backend.domain.reservation.ReservationCancelService;
 import com.cinema.backend.domain.reservation.ReservationService;
 import com.cinema.backend.domain.reservation.dto.ReservationResponse;
 import com.cinema.backend.domain.screen.ScreenService;
@@ -40,6 +43,7 @@ class ShowtimeChangeRestrictionTest {
 
     @Autowired private ShowtimeService showtimeService;
     @Autowired private ReservationService reservationService;
+    @Autowired private ReservationCancelService reservationCancelService;
     @Autowired private MovieService movieService;
     @Autowired private ScreenService screenService;
     @Autowired private SeatGradeService seatGradeService;
@@ -133,7 +137,7 @@ class ShowtimeChangeRestrictionTest {
 
         ReservationResponse reservation = reservationService.createOnlineReservation(
                 memberEmail, showtimeId, List.of(seatId));
-        reservationService.cancelMyReservation(memberEmail, reservation.getId());
+        reservationCancelService.cancelMyReservation(memberEmail, reservation.getId());
 
         ShowtimeResponse updated = showtimeService.updateSchedule(showtimeId, at(2, 13, 0));
 
@@ -146,7 +150,7 @@ class ShowtimeChangeRestrictionTest {
 
         ReservationResponse reservation = reservationService.createOnlineReservation(
                 memberEmail, showtimeId, List.of(seatId));
-        reservationService.cancelMyReservation(memberEmail, reservation.getId());
+        reservationCancelService.cancelMyReservation(memberEmail, reservation.getId());
 
         ShowtimeResponse updated = showtimeService.updateShowtimeStatus(showtimeId, "DEACTIVATED");
 

@@ -16,6 +16,8 @@
  *   같은 트랜잭션(클래스 @Transactional) 안에서 캐시된(1차 캐시) 객체가 아니라 실제로 바뀐 값을 확인하기 위해서다.
  * 작성이력
  * -2027-01-01: 파일 생성 및 작성
+ * -2027-01-02: 7-5(예매 취소 시 환불, D-64)에 따라 취소 호출을 ReservationService의 옛 메서드에서
+ *              ReservationCancelService의 같은 이름 메서드로 이관(기대 결과는 그대로임) [AI 초안]
  ***/
 package com.cinema.backend.domain.reservation;
 
@@ -59,6 +61,7 @@ class ReservationExpiryTest {
 
     @Autowired private ReservationExpiryService reservationExpiryService;
     @Autowired private ReservationService reservationService;
+    @Autowired private ReservationCancelService reservationCancelService;
     @Autowired private PaymentConfirmService paymentConfirmService;
     @Autowired private FakePaymentGateway fakePaymentGateway;
 
@@ -147,7 +150,7 @@ class ReservationExpiryTest {
         Long canceledSeatId = createPaidSeat("B");
         OnlineReservationResponse canceledSource = reservationService.createOnlineReservation(
                 ownerEmail, showtimeId, List.of(canceledSeatId));
-        reservationService.cancelMyReservation(ownerEmail, canceledSource.getId());
+        reservationCancelService.cancelMyReservation(ownerEmail, canceledSource.getId());
 
         LocalDateTime afterDeadline = LocalDateTime.now().plusMinutes(11);
         List<Long> targets = reservationExpiryService.findExpiryTargetIds(afterDeadline);

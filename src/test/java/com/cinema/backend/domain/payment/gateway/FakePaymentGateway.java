@@ -2,13 +2,17 @@
  * PaymentGateway의 테스트용 가짜 구현체
  * [AI 초안] 7-3 ⑤ 테스트용 가짜 PG + 결제 승인 테스트 작성
  * - confirm() · cancel()의 결과를 테스트가 지정할 수 있게 하고(승인 성공 · approvedAt null · APPROVED가 아닌 상태 ·
- *   거절 · 결과 불명 5가지, 취소 성공 · 실패), 호출 횟수와 마지막 인자(confirm의 paymentKey · orderId · amount,
+ *   거절 · 결과 불명 5가지, 취소 성공 · CANCELED가 아닌 상태 · 거절 · 결과 불명 4가지), 호출 횟수와 마지막 인자(confirm의 paymentKey · orderId · amount,
  *   cancel의 idempotencyKey 포함)를 기록한다.
  * - PaymentGatewayException은 운영 코드와 같은 생성 방식(rejected() · unknown())을 그대로 사용한다.
  * - findByOrderId()는 이번 작업(7-3)에서 쓰지 않아 항상 빈 값을 반환한다(7-6에서 필요해지면 확장).
  * 작성이력
  * -2026-12-30: 파일 생성 및 작성
  * -2026-12-30: 리뷰 반영 — confirm()의 마지막 인자(paymentKey · orderId · amount)도 기록하도록 추가
+ * -2027-01-02: 7-5 환불 테스트(ReservationCancelTest)용으로 cancel() 보강 [AI 초안]
+ *              - 성공 여부(boolean) 대신 confirm()과 같은 방식(CancelMode)으로 변경, 거절 · 응답 상태 지정 추가
+ *              - 호출 기록을 지우지 않고 성공으로 되돌리는 setCancelSucceeds() 추가(재시도 시나리오용)
+ *              - cancel() 처리 중에 실행할 동작(setOnCancel()) 추가(PG 취소 성공 직후의 장애 시나리오용)
  ***/
 package com.cinema.backend.domain.payment.gateway;
 
@@ -24,6 +28,11 @@ public class FakePaymentGateway implements PaymentGateway {
         APPROVED, APPROVED_NULL_APPROVED_AT, NOT_APPROVED, REJECTED, UNKNOWN
     }
 
+    private enum CancelMode {
+
+        CANCELED, NOT_CANCELED, REJECTED, UNKNOWN
+    }
+
     private ConfirmMode confirmMode;
     private LocalDateTime approvedAt;
     private PgPaymentStatus notApprovedStatus;
@@ -32,8 +41,11 @@ public class FakePaymentGateway implements PaymentGateway {
     private String unknownMessage;
     private Throwable unknownCause;
 
-    private boolean cancelSucceeds;
+    private CancelMode cancelMode;
+    private PgPaymentStatus notCanceledStatus;
+    private String cancelRejectedPgErrorCode;
     private String cancelFailureMessage;
+    private Runnable onCancel;
 
     private int confirmCallCount;
     private String lastConfirmPaymentKey;
@@ -61,8 +73,11 @@ public class FakePaymentGateway implements PaymentGateway {
         unknownMessage = null;
         unknownCause = null;
 
-        cancelSucceeds = true;
+        cancelMode = CancelMode.CANCELED;
+        notCanceledStatus = null;
+        cancelRejectedPgErrorCode = null;
         cancelFailureMessage = null;
+        onCancel = null;
 
         confirmCallCount = 0;
         lastConfirmPaymentKey = null;
@@ -106,10 +121,37 @@ public class FakePaymentGateway implements PaymentGateway {
         this.unknownCause = cause;
     }
 
+    // 호출 기록은 그대로 두고 취소 결과만 성공으로 되돌림 (기록까지 지우려면 reset())
+    public void setCancelSucceeds() {
+
+        this.cancelMode = CancelMode.CANCELED;
+    }
+
+    // 예외 없이 응답은 왔지만 상태가 CANCELED가 아닌 경우
+    public void setCancelNotCanceled(PgPaymentStatus status) {
+
+        this.cancelMode = CancelMode.NOT_CANCELED;
+        this.notCanceledStatus = status;
+    }
+
+    public void setCancelRejected(String pgErrorCode, String message) {
+
+        this.cancelMode = CancelMode.REJECTED;
+        this.cancelRejectedPgErrorCode = pgErrorCode;
+        this.cancelFailureMessage = message;
+    }
+
+    // 결과 불명(UNKNOWN)으로 실패
     public void setCancelFails(String message) {
 
-        this.cancelSucceeds = false;
+        this.cancelMode = CancelMode.UNKNOWN;
         this.cancelFailureMessage = message;
+    }
+
+    // cancel()이 결과를 반환(또는 예외를 발생)하기 직전에 실행할 동작
+    public void setOnCancel(Runnable onCancel) {
+
+        this.onCancel = onCancel;
     }
 
     public LocalDateTime getApprovedAt() {
@@ -188,12 +230,22 @@ public class FakePaymentGateway implements PaymentGateway {
         lastCancelReason = cancelReason;
         lastCancelIdempotencyKey = idempotencyKey;
 
-        if (!cancelSucceeds) {
+        if (onCancel != null) {
 
-            throw PaymentGatewayException.unknown(cancelFailureMessage, null);
+            onCancel.run();
         }
 
-        return new PgPaymentResult(paymentKey, null, PgPaymentStatus.CANCELED, 0, LocalDateTime.now());
+        return switch (cancelMode) {
+
+            case CANCELED ->
+                    new PgPaymentResult(paymentKey, null, PgPaymentStatus.CANCELED, 0, LocalDateTime.now());
+            case NOT_CANCELED ->
+                    new PgPaymentResult(paymentKey, null, notCanceledStatus, 0, LocalDateTime.now());
+            case REJECTED ->
+                    throw PaymentGatewayException.rejected(cancelRejectedPgErrorCode, cancelFailureMessage);
+            case UNKNOWN ->
+                    throw PaymentGatewayException.unknown(cancelFailureMessage, null);
+        };
     }
 
     @Override
