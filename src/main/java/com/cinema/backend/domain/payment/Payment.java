@@ -6,6 +6,8 @@
  * -2026-12-25: 상태 변환 메서드 startConfirm(), approve(), fail(), markNeedsCheck() 및
  *              공통 검증 메서드 validateTransition() 추가,
  *              금액 대조 메서드 matchesAmount() 추가
+ * -2027-01-02: PaymentStatus를 기존의 6단계에서 7단계 체계로 개편(CANCEL_REQUESTED 추가) 및 기존 메서드에 소급 적용,
+ *              상태 변환 메서드 requestCancel(), cancel() 추가
  ***/
 package com.cinema.backend.domain.payment;
 
@@ -113,18 +115,20 @@ public class Payment extends BaseEntity {
     public enum PaymentStatus {
 
         /***
-         * 결제상태코드: 아래 6단계 체계
-         * READY:       주문 번호 발급됨(고객이 결제 진행 중)
-         * IN_PROGRESS: 서버가 승인 API 호출 중
-         * DONE:        승인 완료
-         * FAILED:      승인 거절 · 금액 불일치 · 기한 만료 · 재시도로 대체
-         * CANCELED:    승인 후 취소(환불)
-         * NEEDS_CHECK: 결과를 알 수 없거나 보상 취소 실패
+         * 결제상태코드: 아래 7단계 체계
+         * READY:            주문 번호 발급됨(고객이 결제 진행 중)
+         * IN_PROGRESS:      서버가 승인 API 호출 중
+         * DONE:             승인 완료
+         * FAILED:           승인 거절 · 금액 불일치 · 기한 만료 · 재시도로 대체
+         * CANCEL_REQUESTED: 환불 요청, PG 취소 대기
+         * CANCELED:         승인 후 취소(환불)
+         * NEEDS_CHECK:      결과를 알 수 없거나 보상 취소 실패 · 환불 거절
          ***/
         READY("결제 대기"),
         IN_PROGRESS("승인 진행 중"),
         DONE("승인 완료"),
         FAILED("결제 실패"),
+        CANCEL_REQUESTED("환불 요청"),
         CANCELED("결제 취소"),
         NEEDS_CHECK("확인 필요");
 
@@ -176,9 +180,29 @@ public class Payment extends BaseEntity {
         this.paymentStatus = PaymentStatus.FAILED;
     }
 
+    public void requestCancel() {
+
+        validateTransition("환불 요청", EnumSet.of(PaymentStatus.DONE, PaymentStatus.CANCEL_REQUESTED));
+
+        this.paymentStatus = PaymentStatus.CANCEL_REQUESTED;
+    }
+
+    public void cancel(LocalDateTime canceledAt) {
+
+        if (canceledAt == null) {
+
+            throw new IllegalArgumentException("취소 시각은 비워둘 수 없습니다.");
+        }
+
+        validateTransition("결제 취소", EnumSet.of(PaymentStatus.CANCEL_REQUESTED));
+
+        this.canceledAt = canceledAt;
+        this.paymentStatus = PaymentStatus.CANCELED;
+    }
+
     public void markNeedsCheck(String reason) {
 
-        validateTransition("확인 필요 표시", EnumSet.of(PaymentStatus.IN_PROGRESS));
+        validateTransition("확인 필요 표시", EnumSet.of(PaymentStatus.IN_PROGRESS, PaymentStatus.CANCEL_REQUESTED));
 
         this.failureMessage = reason;
         this.paymentStatus = PaymentStatus.NEEDS_CHECK;

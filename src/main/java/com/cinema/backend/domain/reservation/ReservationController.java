@@ -8,6 +8,7 @@
  * -2026-10-31: 직원 예약(회원 대리 예약 · 현장 판매) API 추가 (D-43)
  *              처리 직원도 요청 본문이 아니라 로그인 정보(@AuthenticationPrincipal)에서 받음
  * -2026-12-23: createOnlineReservation() 메서드가 OnlineReservationResponse를 반환하도록 변경
+ * -2027-01-02: reservationCancelService 필드 주입 및 예약 취소 메서드들이 해당 필드를 이용하도록 변경
  *
  * 예약 주체(회원)는 요청 본문이 아니라 로그인 정보(@AuthenticationPrincipal)에서 받는다.
  * (AuthController.logout()과 같은 방식)
@@ -35,6 +36,7 @@ import org.springframework.web.bind.annotation.*;
 public class ReservationController {
 
     private final ReservationService reservationService;
+    private final ReservationCancelService reservationCancelService;
 
     @PostMapping("/online")
     public ResponseEntity<OnlineReservationResponse> createOnlineReservation(
@@ -111,7 +113,7 @@ public class ReservationController {
             @PathVariable Long id
     ) {
 
-        return ResponseEntity.ok(reservationService.cancelMyReservation(email, id));
+        return ResponseEntity.ok(reservationCancelService.cancelMyReservation(email, id));
     }
 
     // 직원용: 회원 id로 예약 목록 조회 (페이지당 10개, 예매 일시 최신순이 기본값)
@@ -139,6 +141,6 @@ public class ReservationController {
             @PathVariable Long id
     ) {
 
-        return ResponseEntity.ok(reservationService.cancelReservation(id));
+        return ResponseEntity.ok(reservationCancelService.cancelReservation(id));
     }
 }

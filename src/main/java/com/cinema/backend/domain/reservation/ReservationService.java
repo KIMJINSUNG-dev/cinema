@@ -26,7 +26,16 @@
  *              온라인 예약은 OnlineReservationResponse/매표소 예약은 ReservationResponse를 반환하도록 작업
  * -2026-12-29: createOnlineReservation()의 결제 객체 생성 과정에서 하드코딩되어있던 Payment.Provider.TOSS를
  *              PG 변경 시 자동 반영되도록 paymentGateway.provider()로 수정
- *
+ * -2027-01-02: 예약 취소 과정에서 다른 예약 관련 작업과 충돌하지 않도록 락을 적용하는 구조를 적용한
+ *              취소 서비스 메서드 prepareCancel(), prepareMyCancel(), prepareStaffCancel() 메서드 및
+ *              조회 편의 메서드 findReservationEntityForLock() 추가 작성
+ * -2027-01-02: 예약 취소 완료 메서드 completeCancel(),
+ *              예약 취소 과정 중 오류로 인한 확인 필요 표시 메서드 markCancelNeedsCheck() 추가 작성
+ * -2027-01-02: 환불 재시도 시 재시도가 취소 마감 검사에 막히는 문제가 발생해
+ *              validateCancelDeadline() 메서드 호출을 prepareCancel() 메서드 내부로 옮긴 후
+ *              환불 재시도 시에만 검사하지 않도록 구조 설계,
+ *              새 예약 취소 구조 반영으로 기존에 사용하고 있던 취소 메서드
+ *              cancelMyReservation(), cancelReservation() 메서드 삭제
  ***/
 package com.cinema.backend.domain.reservation;
 
@@ -35,6 +44,7 @@ import com.cinema.backend.domain.member.MemberRepository;
 import com.cinema.backend.domain.payment.Payment;
 import com.cinema.backend.domain.payment.PaymentRepository;
 import com.cinema.backend.domain.payment.gateway.PaymentGateway;
+import com.cinema.backend.domain.reservation.dto.CancelPreparation;
 import com.cinema.backend.domain.reservation.dto.OnlineReservationResponse;
 import com.cinema.backend.domain.reservation.dto.ReservationResponse;
 import com.cinema.backend.domain.screen.Seat;
@@ -53,9 +63,7 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
-import java.util.EnumSet;
-import java.util.HashSet;
-import java.util.List;
+import java.util.*;
 import java.util.function.Function;
 
 @Service
@@ -277,18 +285,17 @@ public class ReservationService {
         return new ReservationResponse(reservation);
     }
 
-    // 고객용: 본인 예약 취소
-    @Transactional
-    public ReservationResponse cancelMyReservation(String email, Long id) {
+    // 고객용: 본인 예약 취소 준비
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public CancelPreparation prepareMyCancel(String email, Long id) {
 
         Member member = findActiveMember(email);
         validateEmailVerified(member, "이메일 인증 후 취소할 수 있습니다.");
-        Reservation reservation = findReservationEntity(id);
-        validateOwnership(reservation, member);
-        validateCancelDeadline(reservation);
-        reservation.cancel();
 
-        return new ReservationResponse(reservation);
+        Reservation reservation = findReservationEntityForLock(id);
+        validateOwnership(reservation, member);
+
+        return prepareCancel(reservation);
     }
 
     // 직원용: 회원 id로 예약 목록 조회 (권한 확인은 SecurityConfig가 담당, 서비스에서는 역할을 확인하지 않음)
@@ -316,15 +323,13 @@ public class ReservationService {
         return new ReservationResponse(findReservationEntity(id));
     }
 
-    // 직원용: 예약 취소
-    @Transactional
-    public ReservationResponse cancelReservation(Long id) {
+    // 직원용: 예약 취소 준비
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public CancelPreparation prepareStaffCancel(Long id) {
 
-        Reservation reservation = findReservationEntity(id);
-        validateCancelDeadline(reservation);
-        reservation.cancel();
+        Reservation reservation = findReservationEntityForLock(id);
 
-        return new ReservationResponse(reservation);
+        return prepareCancel(reservation);
     }
 
     // 회원 존재 · 탈퇴 검사 (createOnlineReservation()과 같은 메시지, 고객용 조회 · 취소 메서드가 공통으로 사용)
@@ -393,6 +398,136 @@ public class ReservationService {
 
         return reservationRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 예약정보입니다."));
+    }
+
+    // 예약 존재 검사 공통 논리 메서드(예약에 락 적용)
+    private Reservation findReservationEntityForLock(Long id) {
+
+        return reservationRepository.findByIdForUpdate(id)
+                .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 예약정보입니다."));
+    }
+
+    // 예약 취소 시도 공통 논리 메서드
+    private CancelPreparation prepareCancel(Reservation reservation) {
+
+        List<Payment> paymentList = paymentRepository.findByReservationIdForUpdate(reservation.getId());
+
+        boolean isRefundRetry = paymentList.stream()
+                .anyMatch(p -> p.getPaymentStatus() == Payment.PaymentStatus.CANCEL_REQUESTED);
+
+        // 마감 전에 시작된 환불을 재시도하는 경우(CANCEL_REQUESTED 재시도)는 마감 검사를 수행하지 않음
+        if (!isRefundRetry) {
+
+            validateCancelDeadline(reservation);
+        }
+
+        boolean inProgress = paymentList.stream()
+                .anyMatch(p -> p.getPaymentStatus() == Payment.PaymentStatus.IN_PROGRESS);
+
+        if (inProgress) {
+
+            throw new ConflictException("결제를 처리하고 있습니다. 잠시 후 예매 내역을 확인해 주세요.");
+        }
+
+        boolean needsCheck = paymentList.stream()
+                .anyMatch(p -> p.getPaymentStatus() == Payment.PaymentStatus.NEEDS_CHECK);
+
+        if (needsCheck) {
+
+            throw new ConflictException("결제 확인이 필요한 예약입니다. 고객센터로 문의해 주세요.");
+        }
+
+        Set<Payment.PaymentStatus> refundTargetStatuses =
+                EnumSet.of(Payment.PaymentStatus.DONE, Payment.PaymentStatus.CANCEL_REQUESTED);
+
+        List<Payment> refundTries = paymentList.stream()
+                .filter(p -> refundTargetStatuses.contains(p.getPaymentStatus()))
+                .toList();
+
+        // 환불 대상 결제가 여러 건이면 데이터 오류
+        if (refundTries.size() > 1) {
+
+            throw new IllegalStateException("환불 대상 결제가 여러 건입니다. 예약 id: " + reservation.getId());
+        }
+
+        if (refundTries.size() == 1) {
+
+            Payment refundTarget = refundTries.get(0);
+
+            refundTarget.requestCancel();
+
+            return CancelPreparation.needsRefund(
+                    reservation.getId(),
+                    refundTarget.getPaymentKey(),
+                    refundTarget.getOrderId()
+            );
+        }
+
+        reservation.cancel();
+        paymentList.stream()
+                .filter(p -> p.getPaymentStatus() == Payment.PaymentStatus.READY)
+                .forEach(p -> p.fail("CANCELED", "결제 전 예약 취소"));
+
+        return CancelPreparation.done(new ReservationResponse(reservation));
+    }
+
+    // 예약 취소 완료 논리 공통 메서드
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public ReservationResponse completeCancel(Long reservationId) {
+
+        Reservation reservation = findReservationEntityForLock(reservationId);
+        List<Payment> paymentList = paymentRepository.findByReservationIdForUpdate(reservationId);
+
+        List<Payment> refundTries = paymentList.stream()
+                .filter(p -> p.getPaymentStatus() == Payment.PaymentStatus.CANCEL_REQUESTED)
+                .toList();
+
+        if (refundTries.size() > 1) {
+
+            throw new IllegalStateException("환불 대상 결제가 여러 건입니다. 예약 id: " + reservation.getId());
+        }
+
+        if (refundTries.size() == 1) {
+
+            refundTries.get(0).cancel(LocalDateTime.now());
+            reservation.cancel();
+            return new ReservationResponse(reservation);
+        }
+
+        if (reservation.getReservationStatus() == Reservation.ReservationStatus.CANCELED
+                && paymentList.stream().anyMatch(
+                        p -> p.getPaymentStatus() == Payment.PaymentStatus.CANCELED
+                )
+        ) {
+
+            return new ReservationResponse(reservation);
+        }
+
+        throw new IllegalStateException("환불 상태 검증 중 오류가 발생했습니다. 예약 id: " + reservation.getId());
+    }
+
+    // 예약 취소 과정 중 오류가 발생하는 경우 확인 필요(NEEDS_CHECK) 표시를 수행
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void markCancelNeedsCheck(Long reservationId, String reason) {
+
+        Reservation reservation = findReservationEntityForLock(reservationId);
+        List<Payment> paymentList = paymentRepository.findByReservationIdForUpdate(reservationId);
+
+        List<Payment> refundTries = paymentList.stream()
+                .filter(p -> p.getPaymentStatus() == Payment.PaymentStatus.CANCEL_REQUESTED)
+                .toList();
+
+        if (refundTries.size() > 1) {
+
+            throw new IllegalStateException("환불 대상 결제가 여러 건입니다. 예약 id: " + reservation.getId());
+        }
+
+        if (refundTries.isEmpty()) {
+
+            throw new IllegalStateException("환불 대상 결제가 존재하지 않습니다. 예약 id: " + reservation.getId());
+        }
+
+        refundTries.get(0).markNeedsCheck(reason);
     }
 
     // 본인 확인 (D-14, MemberService.updateNickname() 등과 같은 방식 · 메시지)
